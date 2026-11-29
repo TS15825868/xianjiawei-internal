@@ -1,0 +1,44 @@
+import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {uploadMedia,serveMedia} from '../src/media-upload.js';
+
+test('original upload preserves bytes, legacy uploads, quota, permissions and atomic failure',async()=>{
+ const db=new DatabaseSync(':memory:');
+ const state={fail:false};
+ const env={DB:{exec:async sql=>db.exec(sql),prepare(sql){return {args:[],bind(...args){this.args=args;return this},async first(){return db.prepare(sql).get(...this.args)||null},async all(){return {results:db.prepare(sql).all(...this.args)}},async run(){return {meta:{changes:db.prepare(sql).run(...this.args).changes}}}}},async batch(stmts){db.exec('BEGIN');try{const out=[];for(let i=0;i<stmts.length;i++){if(state.fail&&i===2)throw Error('injected batch failure');out.push(await stmts[i].run())}db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}}};
+ const owner={email:'test@example.invalid',role:'owner'};
+ const image=n=>{const b=Buffer.alloc(n,123);b.set([255,216,255]);return b};
+ const upload=(bytes,original=true,profile=owner,mime='image/jpeg')=>{
+  const form=new FormData();form.append('file',new Blob([bytes],{type:mime}),'test.jpg');
+  form.append('width','1200');form.append('height','1200');
+  return uploadMedia(new Request('https://test.invalid/api/media-upload'+(original?'?original=1':''),{method:'POST',body:form}),env,profile);
+ };
+ const read=id=>serveMedia(new Request('https://test.invalid/media/'+id),env,id);
+ const count=table=>db.prepare('SELECT count(*) n FROM '+table).get().n;
+ const bytes=image(3*1024*1024+29);
+ const res=await upload(bytes);
+ assert.equal(res.status,201);const saved=await res.json();
+ assert.equal(saved.sha256,createHash('sha256').update(bytes).digest('hex'));
+ assert.equal(saved.bytes,bytes.length);
+ assert.equal(saved.original,true);
+ const served=await read(saved.id);assert.equal(served.status,200);
+ assert.deepEqual(Buffer.from(await served.arrayBuffer()),bytes);
+ assert.equal(count('original_image_chunks'),7);
+ const small=image(1024);const legacy=await upload(small,false);
+ assert.equal(legacy.status,201);assert.deepEqual(Buffer.from(await (await read((await legacy.json()).id)).arrayBuffer()),small);
+ assert.equal((await upload(bytes,false)).status,413);
+ assert.equal((await upload(image(5*1024*1024+1))).status,413);
+ assert.equal((await upload(Buffer.alloc(1024))).status,415);
+ assert.equal((await upload(small,true,{email:owner.email,role:'viewer'})).status,403);
+ state.fail=true;await assert.rejects(upload(bytes),/injected batch failure/);state.fail=false;
+ assert.equal(count('original_image_sets'),1);assert.equal(count('media_assets'),2);assert.equal(count('original_image_chunks'),7);
+ db.prepare('UPDATE original_image_sets SET stored_bytes=?').run(32*1024*1024);
+ assert.equal((await upload(small)).status,429);assert.equal(count('media_assets'),2);
+ db.prepare('UPDATE original_image_chunks SET data_base64=? WHERE asset_id=? AND part=0').run(Buffer.alloc(512*1024,1).toString('base64'),saved.id);
+ assert.equal((await read(saved.id)).status,500);
+ db.prepare('DELETE FROM original_image_chunks WHERE asset_id=? AND part=1').run(saved.id);
+ assert.equal((await read(saved.id)).status,500);
+ db.close();
+});
