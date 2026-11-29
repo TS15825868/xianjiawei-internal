@@ -8,6 +8,7 @@ const norm=(v='')=>String(v).toLowerCase().replace(/\s+/g,'');
 const fmt=v=>v?new Date(v).toLocaleString('zh-TW',{hour12:false,timeZone:'Asia/Taipei'}):'—';
 
 function postMediaPreview(post){
+  if(Array.isArray(post.media_set)&&post.media_set.length>1)return `<div class="xjw-media-set-preview">${post.media_set.map((item,i)=>`<figure><img class="xjw-image-preview" src="${esc(item.url)}" alt="${esc(item.alt)}" loading="lazy" decoding="async"><figcaption>${i+1} / ${post.media_set.length}｜${esc(item.alt)}</figcaption></figure>`).join('')}</div>`;
   const media=post.video_url||post.media_url||post.image_url;
   const video=post.video_url||['video','reel','reels','short_video'].includes(String(post.media_type||'').toLowerCase())||/\.mp4(?:$|[?#])/i.test(String(media||''));
   if(video){
@@ -456,6 +457,66 @@ async function uploadImageFile(form,file){
   }finally{done();}
 }
 
+async function uploadOriginalForCarousel(file){
+  if(!/^image\/(jpeg|jpg|png|webp)$/.test(String(file.type||'').toLowerCase())||!file.size||file.size>5*1024*1024)throw Error('每張原圖須為 JPG、PNG、WebP 且不超過 5 MB；不會自動壓縮');
+  const localHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+  const decoded=await decodeImageFile(file);
+  const data=new FormData();
+  try{data.append('file',file,file.name);data.append('width',String(decoded.width));data.append('height',String(decoded.height));}finally{decoded.close?.();}
+  const result=await api('/media-upload?original=1',{method:'POST',body:data,timeout:60000});
+  if(!result.original||result.sha256!==localHash||result.bytes!==file.size||!result.id||!result.url)throw Error('原圖上傳回執與檔案不一致，停止綁定');
+  const readback=await fetch(result.url,{cache:'no-store',credentials:'same-origin'});
+  if(!readback.ok)throw Error('原圖讀回失敗，停止綁定');
+  const bytes=await readback.arrayBuffer();
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  if(bytes.byteLength!==file.size||hash!==localHash)throw Error('原圖讀回 SHA-256 不一致，停止綁定');
+  return{id:result.id,url:result.url,sha256:hash,bytes:result.bytes,width:result.width,height:result.height};
+}
+function installCarouselEditor(form,post){
+  const input=form.querySelector('[data-carousel-files]'),list=form.querySelector('[data-carousel-list]'),toggle=form.querySelector('[data-carousel-enable]');
+  if(!input||!list||!toggle)return null;
+  const items=(Array.isArray(post.media_set)?post.media_set:[]).map(x=>({...x}));
+  let enabled=items.length>0,busy=false;
+  toggle.checked=enabled;toggle.disabled=enabled;
+  function render(){
+    input.disabled=!enabled||busy;
+    list.hidden=!enabled;
+    form.querySelectorAll('[name="image_url"],[name="image_alt"],[name="image_file"],[data-upload-image]').forEach(el=>{el.disabled=enabled;});
+    list.innerHTML=items.map((item,i)=>`<div class="field full" data-carousel-row="${i}"><img class="xjw-image-preview" src="${esc(item.url||'')}" alt="輪播第 ${i+1} 張預覽"><small>第 ${i+1} 張｜${Math.round((item.bytes||item.file?.size||0)/1024)} KB｜${item.sha256?'原圖已驗證':'待上傳'}</small><label>圖片替代文字<input data-carousel-alt="${i}" maxlength="500" value="${esc(item.alt||'')}" placeholder="描述此張圖片（至少8字）"></label><div class="xjw-actions"><button type="button" class="btn small" data-carousel-move="${i}:-1" ${i===0?'disabled':''}>上移</button><button type="button" class="btn small" data-carousel-move="${i}:1" ${i===items.length-1?'disabled':''}>下移</button><button type="button" class="btn small" data-carousel-remove="${i}">移除</button></div></div>`).join('')||'<p>請選取2至10張不同原圖。</p>';
+  }
+  toggle.addEventListener('change',()=>{if(busy)return;enabled=toggle.checked;render();});
+  input.addEventListener('change',()=>{
+    if(busy)return;
+    const files=Array.from(input.files||[]);
+    if(items.length+files.length>10){toast('輪播最多10張；發布仍須檢查各平台上限',true);input.value='';return;}
+    if(files.some(f=>!/^image\/(jpeg|jpg|png|webp)$/.test(f.type)||!f.size||f.size>5*1024*1024)){toast('每張原圖須為 JPG、PNG、WebP 且不超過5 MB',true);input.value='';return;}
+    for(const file of files)items.push({file,url:URL.createObjectURL(file),alt:'',bytes:file.size});
+    input.value='';render();
+  });
+  list.addEventListener('input',e=>{const i=e.target.dataset.carouselAlt;if(i!==undefined&&items[i])items[i].alt=e.target.value;});
+  list.addEventListener('click',e=>{
+    if(busy)return;
+    const remove=e.target.closest('[data-carousel-remove]'),move=e.target.closest('[data-carousel-move]');
+    if(remove){const i=Number(remove.dataset.carouselRemove);if(items[i]?.file)URL.revokeObjectURL(items[i].url);items.splice(i,1);render();}
+    if(move){const [i,d]=move.dataset.carouselMove.split(':').map(Number),j=i+d;if(j>=0&&j<items.length){[items[i],items[j]]=[items[j],items[i]];render();}}
+  });
+  render();
+  return{get enabled(){return enabled;},async prepare(){
+    if(items.length<2||items.length>10||items.some(x=>String(x.alt||'').trim().length<8))throw Error('輪播須有2至10張原圖，每張替代文字至少8字');
+    busy=true;input.disabled=true;toggle.disabled=true;
+    const controls=list.querySelectorAll('button,input');controls.forEach(el=>el.disabled=true);
+    try{
+      for(let i=0;i<items.length;i++){
+        if(items[i].file){
+          const old=items[i];const saved=await uploadOriginalForCarousel(old.file);
+          URL.revokeObjectURL(old.url);items[i]={...saved,alt:old.alt};
+        }
+      }
+      if(new Set(items.map(x=>x.sha256)).size!==items.length)throw Error('輪播包含相同原圖，請移除重複項');
+      return items.map(({id,sha256,alt})=>({id,sha256,alt:alt.trim()}));
+    }finally{busy=false;toggle.disabled=Array.isArray(post.media_set)&&post.media_set.length>0;render();}
+  }};
+}
 function selectedPlatforms(form){
   return $$('[name="platforms"]:checked',form).map(i=>i.value);
 }
@@ -479,12 +540,14 @@ function openPostForm(post=null){
       <label class="field"><span>圖片網址</span><input name="image_url" type="url" value="${esc(post?.image_url||'')}"></label>
     <div class="field full xjw-direct-image-upload"><span>直接上傳圖片</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"><div class="xjw-actions"><button type="button" class="btn small" data-upload-image>上傳並套用</button><small data-image-upload-state>手機可直接從照片選擇；系統會自動壓縮到700KB以下。</small></div><img class="xjw-image-preview" data-image-upload-preview ${post?.image_url?`src="${esc(post.image_url)}"`:'hidden'} alt="圖片上傳預覽"></div>
       <label class="field full"><span>圖片說明</span><input name="image_alt" value="${esc(post?.image_alt||'')}"></label>
+      ${edit?`<fieldset class="field full"><legend>完整輪播原圖</legend><label class="check-label"><input type="checkbox" data-carousel-enable> 使用多張核准原圖（不壓縮）</label><small>可追加、移除與調整順序，每張原圖最多5 MB，至少2張。儲存後須重新審核。</small><input type="file" data-carousel-files multiple accept="image/jpeg,image/png,image/webp"><div data-carousel-list></div></fieldset>`:'<small class="field full">如需完整輪播，先建立草稿，再開啟編輯。</small>'}
       <fieldset class="field full"><legend>發布平台</legend>${['Facebook','Instagram','Threads','LINE OA','LINE VOOM','Google 商家'].map(name=>`<label class="check-label"><input type="checkbox" name="platforms" value="${name}" ${(post?.platforms||newPostDefaults).includes(name)?'checked':''}> ${name}</label>`).join('')}</fieldset>
     </div>
     <div class="xjw-modal-footer"><button type="button" class="btn" data-close-modal>取消</button><button class="btn primary" data-submit-post>${edit?'儲存並退回草稿':'儲存草稿'}</button></div>
   </form></div>`;
 
   const form=$('#postForm');
+  const carousel=edit?installCarouselEditor(form,post):null;
 const fileInput=form?.querySelector('[name="image_file"]');
 const uploadButton=form?.querySelector('[data-upload-image]');
 fileInput?.addEventListener('change',()=>{
@@ -511,6 +574,14 @@ uploadButton?.addEventListener('click',async()=>{
     try{
       const chosen=selectedPlatforms(form);
       if(!chosen.length)throw Error('請先明確選擇至少一個發布平台，才能儲存草稿。');
+      if(carousel?.enabled){
+        if(chosen.some(x=>!['Facebook','Instagram','Threads'].includes(x)))throw Error('輪播僅支援 Facebook、Instagram、Threads');
+        const mediaSet=await carousel.prepare();
+        const body=Object.fromEntries(new FormData(form).entries());delete body.image_file;
+        body.platforms=chosen;body.media_set=mediaSet;body.expected_updated_at=post.updated_at;
+        await api(`/posts/${encodeURIComponent(post.id)}`,{method:'PUT',body:JSON.stringify(body),timeout:30000});
+        closeModal();toast('完整輪播已保存，請重新審核');await load();return;
+      }
       const selectedFile=form.querySelector('[name="image_file"]')?.files?.[0];
       if(selectedFile&&form.dataset.uploadedFileKey!==fileKey(selectedFile))await uploadImageFile(form,selectedFile);
       const body=Object.fromEntries(new FormData(form).entries());
