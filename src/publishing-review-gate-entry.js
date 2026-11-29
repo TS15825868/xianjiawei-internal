@@ -56,6 +56,7 @@ async function authorize(request,env,ctx){const url=new URL('/api/me',request.ur
 async function ensureSchema(env){if(!env?.DB)throw new Error('D1 資料庫尚未綁定');if(schemaPromise)return schemaPromise;schemaPromise=env.DB.exec(`CREATE TABLE IF NOT EXISTS social_post_review_gates(post_id TEXT PRIMARY KEY,content_fingerprint TEXT NOT NULL,checklist_json TEXT NOT NULL DEFAULT '{}',copy_image_match INTEGER NOT NULL DEFAULT 0,reviewed_by TEXT NOT NULL DEFAULT '',reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`).catch(error=>{schemaPromise=null;throw error});return schemaPromise}
 async function postRow(env,id){return env.DB.prepare('SELECT * FROM social_posts WHERE id=? LIMIT 1').bind(id).first()}
 function postMaterial(row){const material={title:clean(row?.title),headline:clean(row?.headline),copy:clean(row?.copy),category:clean(row?.category),image_url:clean(row?.image_url),image_alt:clean(row?.image_alt),image_source:clean(row?.image_source),image_width:Number(row?.image_width||0),image_height:Number(row?.image_height||0),image_quality_status:clean(row?.image_quality_status)};if(row?.knowledge_format!=null)material.knowledge_format=clean(row.knowledge_format);
+if(row?.media_set_json&&row.media_set_json!=='[]')material.media_set_json=row.media_set_json;
 const videoUrl=clean(row?.video_url);
 const mediaUrl=clean(row?.media_url);
 const mediaType=clean(row?.media_type).toLowerCase();
@@ -163,6 +164,11 @@ async function gateState(env,row){
     const reviewed=Date.parse(gate.reviewed_at||'');
     if(!Number.isFinite(reviewed)||Date.now()-reviewed>12*60*60*1000)return{ok:false,reason:'天氣／溫差型貼文需在發布前重新確認當日實際天氣；上次審核已超過12小時'};
   }
+  if(row.media_set_json&&row.media_set_json!=='[]'){
+    const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');
+    const quality=await verifyCurrentAiQuality(env,row,current);
+    if(!quality.ok||!quality.media_set?.length)return{ok:false,reason:quality.reason||'完整輪播尚未通過現版審核'};
+  }
   return{ok:true,reviewer_type:'HUMAN',reviewed_at:gate.reviewed_at||'',reviewed_by:gate.reviewed_by||'',fingerprint:current}
 }
 // Scheduled dispatch may use a separately persisted owner delegation, but
@@ -180,7 +186,7 @@ async function scheduledPublicationGate(env,row,now=Date.now()){
     checkContent:async(e,p)=>[...productMatchErrors(p),...await duplicatePostErrors(e,p),...(isWeatherPost(p)?['天氣需另行查證']:[])]
   });
 }
-async function saveGate(env,row,body,profile){const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)throw new Error(priorPublic.reason);const checklist=checklistFrom(body);if(checklist.missing.length)throw new Error(`16項圖文審核尚未完成：${checklist.missing.join('、')}`);if(body?.copy_image_match!==true)throw new Error('必須確認「文案與圖片一致」才能核准');const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)throw new Error([...new Set(errors)].join('；'));const fp=await fingerprint(row),now=new Date().toISOString();await ensureSchema(env);await env.DB.prepare(`INSERT INTO social_post_review_gates(post_id,content_fingerprint,checklist_json,copy_image_match,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET content_fingerprint=excluded.content_fingerprint,checklist_json=excluded.checklist_json,copy_image_match=excluded.copy_image_match,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`).bind(row.id,fp,JSON.stringify(checklist.value),1,clean(profile?.email),now).run()}
+async function saveGate(env,row,body,profile){const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)throw new Error(priorPublic.reason);const checklist=checklistFrom(body);if(checklist.missing.length)throw new Error(`16項圖文審核尚未完成：${checklist.missing.join('、')}`);if(body?.copy_image_match!==true)throw new Error('必須確認「文案與圖片一致」才能核准');const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)throw new Error([...new Set(errors)].join('；'));const fp=await fingerprint(row),now=new Date().toISOString();if(row.media_set_json&&row.media_set_json!=='[]'){const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');const quality=await verifyCurrentAiQuality(env,row,fp);if(!quality.ok||!quality.media_set?.length)throw Error(quality.reason||'完整輪播尚未完成現版AI品質覆核');}await ensureSchema(env);await env.DB.prepare(`INSERT INTO social_post_review_gates(post_id,content_fingerprint,checklist_json,copy_image_match,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET content_fingerprint=excluded.content_fingerprint,checklist_json=excluded.checklist_json,copy_image_match=excluded.copy_image_match,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`).bind(row.id,fp,JSON.stringify(checklist.value),1,clean(profile?.email),now).run()}
 async function clearGate(env,id){try{await ensureSchema(env);await env.DB.prepare('DELETE FROM social_post_review_gates WHERE post_id=?').bind(id).run()}catch{}}
 async function invalidateEditedPost(env,id,before){
   // The underlying worker already resets approval in an atomic, history-guarded
