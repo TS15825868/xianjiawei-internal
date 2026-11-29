@@ -472,19 +472,57 @@ async function uploadOriginalForCarousel(file){
   if(bytes.byteLength!==file.size||hash!==localHash)throw Error('原圖讀回 SHA-256 不一致，停止綁定');
   return{id:result.id,url:result.url,sha256:hash,bytes:result.bytes,width:result.width,height:result.height};
 }
+async function parseCarouselPackage(file,postId){
+  if(!file||file.size<1||file.size>40*1024*1024)throw Error('匯入檔不得超過40 MB');
+  const p=JSON.parse(await file.text());
+  if(p.schema!=='xjw-carousel-import-v1'||p.post_id!==postId||!Array.isArray(p.items)||p.items.length<2||p.items.length>10||typeof p.caption!=='string'||!p.caption.trim()||p.caption.length>10000)throw Error('匯入檔格式或貼文識別不符');
+  const verified=[],hashes=new Set();
+  let total=0;
+  for(const item of p.items){
+    if(!/^[a-zA-Z0-9_.-]{1,120}$/.test(item.file||'')||!/^image\/(jpeg|png|webp)$/.test(item.mime||'')||!Number.isSafeInteger(item.bytes)||item.bytes<1||item.bytes>5*1024*1024||!(/^[a-f0-9]{64}$/).test(item.sha256||'')||hashes.has(item.sha256)||typeof item.alt!=='string'||item.alt.trim().length<8||item.alt.length>500||typeof item.base64!=='string'||item.base64.length!==4*Math.ceil(item.bytes/3))throw Error('匯入檔圖片資料不完整、重複或超出限制');
+    total+=item.bytes;if(total>24*1024*1024)throw Error('整組原圖超出24 MB');
+    const decoded=atob(item.base64),bytes=Uint8Array.from(decoded,x=>x.charCodeAt(0));
+    if(bytes.byteLength!==item.bytes)throw Error('原圖位元組長度不符');
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+    if(hash!==item.sha256)throw Error('原圖 SHA-256 不一致，整組未匯入');
+    const signature=item.mime==='image/png'?bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v):item.mime==='image/jpeg'?bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255:bytes.length>=12&&String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
+    if(!signature)throw Error('圖片內容與格式不符');
+    hashes.add(hash);
+    verified.push({file:new File([bytes],item.file,{type:item.mime}),alt:item.alt.trim(),bytes:item.bytes,expectedSha256:hash});
+  }
+  return{caption:p.caption,items:verified};
+}
 function installCarouselEditor(form,post){
   const input=form.querySelector('[data-carousel-files]'),list=form.querySelector('[data-carousel-list]'),toggle=form.querySelector('[data-carousel-enable]');
   if(!input||!list||!toggle)return null;
+  const packageInput=form.querySelector('[data-carousel-package]');
+  const submit=form.querySelector('[data-submit-post]');
   const items=(Array.isArray(post.media_set)?post.media_set:[]).map(x=>({...x}));
   let enabled=items.length>0,busy=false;
   toggle.checked=enabled;toggle.disabled=enabled;
   function render(){
     input.disabled=!enabled||busy;
+    if(packageInput)packageInput.disabled=busy||items.length>0;
     list.hidden=!enabled;
     form.querySelectorAll('[name="image_url"],[name="image_alt"],[name="image_file"],[data-upload-image]').forEach(el=>{el.disabled=enabled;});
     list.innerHTML=items.map((item,i)=>`<div class="field full" data-carousel-row="${i}"><img class="xjw-image-preview" src="${esc(item.url||'')}" alt="輪播第 ${i+1} 張預覽"><small>第 ${i+1} 張｜${Math.round((item.bytes||item.file?.size||0)/1024)} KB｜${item.sha256?'原圖已驗證':'待上傳'}</small><label>圖片替代文字<input data-carousel-alt="${i}" maxlength="500" value="${esc(item.alt||'')}" placeholder="描述此張圖片（至少8字）"></label><div class="xjw-actions"><button type="button" class="btn small" data-carousel-move="${i}:-1" ${i===0?'disabled':''}>上移</button><button type="button" class="btn small" data-carousel-move="${i}:1" ${i===items.length-1?'disabled':''}>下移</button><button type="button" class="btn small" data-carousel-remove="${i}">移除</button></div></div>`).join('')||'<p>請選取2至10張不同原圖。</p>';
   }
   toggle.addEventListener('change',()=>{if(busy)return;enabled=toggle.checked;render();});
+  packageInput?.addEventListener('change',async()=>{
+    if(busy||items.length||!packageInput.files?.[0])return;
+    busy=true;if(submit)submit.disabled=true;render();
+    try{
+      const imported=await parseCarouselPackage(packageInput.files[0],post.id);
+      if(!form.isConnected)return;
+      const previews=[];
+      try{for(const item of imported.items)previews.push({...item,url:URL.createObjectURL(item.file)});}
+      catch(error){for(const item of previews)URL.revokeObjectURL(item.url);throw error;}
+      items.push(...previews);form.querySelector('[name="copy"]').value=imported.caption;
+      enabled=true;toggle.checked=true;toggle.disabled=true;
+      toast('原圖順序、SHA-256、替代文字與文案已載入；確認預覽後儲存，仍須正式審核');
+    }catch(error){toast(error.message||String(error),true);}
+    finally{busy=false;packageInput.value='';if(submit)submit.disabled=false;render();}
+  });
   input.addEventListener('change',()=>{
     if(busy)return;
     const files=Array.from(input.files||[]);
@@ -509,6 +547,7 @@ function installCarouselEditor(form,post){
       for(let i=0;i<items.length;i++){
         if(items[i].file){
           const old=items[i];const saved=await uploadOriginalForCarousel(old.file);
+          if(old.expectedSha256&&saved.sha256!==old.expectedSha256)throw Error('匯入原圖與正式上傳回執不一致');
           URL.revokeObjectURL(old.url);items[i]={...saved,alt:old.alt};
         }
       }
@@ -540,7 +579,7 @@ function openPostForm(post=null){
       <label class="field"><span>圖片網址</span><input name="image_url" type="url" value="${esc(post?.image_url||'')}"></label>
     <div class="field full xjw-direct-image-upload"><span>直接上傳圖片</span><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"><div class="xjw-actions"><button type="button" class="btn small" data-upload-image>上傳並套用</button><small data-image-upload-state>手機可直接從照片選擇；系統會自動壓縮到700KB以下。</small></div><img class="xjw-image-preview" data-image-upload-preview ${post?.image_url?`src="${esc(post.image_url)}"`:'hidden'} alt="圖片上傳預覽"></div>
       <label class="field full"><span>圖片說明</span><input name="image_alt" value="${esc(post?.image_alt||'')}"></label>
-      ${edit?`<fieldset class="field full"><legend>完整輪播原圖</legend><label class="check-label"><input type="checkbox" data-carousel-enable> 使用多張核准原圖（不壓縮）</label><small>可追加、移除與調整順序，每張原圖最多5 MB，至少2張。儲存後須重新審核。</small><input type="file" data-carousel-files multiple accept="image/jpeg,image/png,image/webp"><div data-carousel-list></div></fieldset>`:'<small class="field full">如需完整輪播，先建立草稿，再開啟編輯。</small>'}
+      ${edit?`<fieldset class="field full"><legend>完整輪播原圖</legend><label class="check-label"><input type="checkbox" data-carousel-enable> 使用多張核准原圖（不壓縮）</label><small>可追加、移除與調整順序，每張原圖最多5 MB，至少2張。儲存後須重新審核。</small><label class="field full"><span>一鍵載入已核對的輪播素材檔（JSON）</span><input type="file" data-carousel-package accept="application/json,.json"><small>原圖、順序、文案及替代文字一次載入，先核對每張SHA-256；不會直接發布。已有輪播時不得用此功能覆蓋。</small></label><input type="file" data-carousel-files multiple accept="image/jpeg,image/png,image/webp"><div data-carousel-list></div></fieldset>`:'<small class="field full">如需完整輪播，先建立草稿，再開啟編輯。</small>'}
       <fieldset class="field full"><legend>發布平台</legend>${['Facebook','Instagram','Threads','LINE OA','LINE VOOM','Google 商家'].map(name=>`<label class="check-label"><input type="checkbox" name="platforms" value="${name}" ${(post?.platforms||newPostDefaults).includes(name)?'checked':''}> ${name}</label>`).join('')}</fieldset>
     </div>
     <div class="xjw-modal-footer"><button type="button" class="btn" data-close-modal>取消</button><button class="btn primary" data-submit-post>${edit?'儲存並退回草稿':'儲存草稿'}</button></div>
