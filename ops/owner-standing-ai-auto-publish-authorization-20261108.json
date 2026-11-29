@@ -67,5 +67,11 @@
       "date": "2026-11-03T20:52:00+08:00"
     },
     "notReadyForNewAutoPublish": true
+  },
+  "mediaPolicy": {
+    "mode": "adaptive_multi_image",
+    "ownerConfirmed": "2026-11-29",
+    "rule": "依內容選擇單圖或多圖，不設品牌固定張數上限；遵守各平台限制，每張圖須獨立品質核對、去重、權利及圖文一致，整組版本綁定；不得將單圖審核冒充多圖審核。",
+    "runtimeStatus": "pending_implementation_and_verification"
   }
 }
