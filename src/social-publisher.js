@@ -388,6 +388,7 @@ async function expireLateScheduledPost(env,post,now){
   return{id:post.id,ok:false,expired:true,reason:'schedule_late_cutoff',lateness_minutes:lateness,returned_to:'pending_review',message:reason};
 }
 async function publishOne(env,post,now){
+  if(post.media_set_json&&post.media_set_json!=='[]')return{id:post.id,ok:false,blocked:true,reason:'carousel_requires_verified_route',error:'完整輪播須走已驗證多圖發布管道，禁止單圖降級',results:[]};
   // Final server-side safety gate for both cron and immediate direct publishing.
   // Historical AI_APPROVED status alone must never dispatch a public post.
   let manualGate;

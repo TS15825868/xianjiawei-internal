@@ -125,6 +125,10 @@ export function metricoolBody(row,link,at,{verifiedQuality,verifiedPlatformLimit
   const dateTime=new Date(Date.parse(at)+8*3600000).toISOString().slice(0,19);
   const body={...prior,id:link?.metricool_id||undefined,uuid:link?.uuid||undefined,publicationDate:{dateTime,timezone:'Asia/Taipei'},text:row.copy,providers:channels.map(network=>({network})),media:[row.image_url],mediaAltText:[row.image_alt],saveExternalMediaFiles:true,draft:false,autoPublish:true};
   const set=verifiedQuality?.media_set;
+  if(row.media_set_json&&row.media_set_json!=='[]'){
+    let bound;try{bound=JSON.parse(row.media_set_json)}catch{throw Error('正式輪播格式異常')}
+    if(!Array.isArray(bound)||bound.length<2||!Array.isArray(set)||bound.length!==set.length||bound.some((a,i)=>a.position!==i||a.url!==set[i]?.url||a.sha256!==set[i]?.sha256||a.alt!==set[i]?.alt))throw Error('正式輪播與審核版本不一致，禁止單圖降級或重新排序');
+  }
   if(set!==undefined){
     if(verifiedQuality?.ok!==true||verifiedQuality.decision!=='AI_APPROVED'||!verifiedQuality.review_id||!Array.isArray(set)||set.length<2||set[0]?.url!==row.image_url||set[0]?.sha256!==verifiedQuality.image_sha256||!set.every(a=>typeof a.url==='string'&&a.url.startsWith('https://')&&/^[a-f0-9]{64}$/.test(a.sha256||'')&&typeof a.alt==='string'&&a.alt.trim())||new Set(set.map(a=>a.url)).size!==set.length||new Set(set.map(a=>a.sha256)).size!==set.length||JSON.stringify([...channels].sort())!==JSON.stringify([...(verifiedQuality.channels||[])].sort()))throw Error('多圖必須由完整現版AI證據及同一發布平台授權');
     if(channels.some(c=>!Number.isSafeInteger(verifiedPlatformLimits?.[c])||verifiedPlatformLimits[c]<set.length))throw Error('多圖需確認各平台實際輪播上限；禁止靜默截斷');

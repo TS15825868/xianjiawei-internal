@@ -41,6 +41,7 @@ export async function verifyCurrentAiQuality(env,row,fp){
   if(!['ok','clear','approved','passed','high'].includes(String(row.image_quality_status||'').toLowerCase()))
     return{ok:false,reason:'圖片品質缺少正式合格紀錄'};
   const mediaSet=evidence.reviewedMediaSet(e);
+  if(row.media_set_json&&row.media_set_json!=='[]'){const {matchesBoundMediaSet}=await import('./post-media-set.js');if(!matchesBoundMediaSet(row,mediaSet))return{ok:false,reason:'AI審核整組圖片與正式編輯版本不一致'};}
   try{
     if(await imageHash(row.image_url)!==r.image_sha256)return{ok:false,reason:'正式發布圖片實體已變更，舊AI審核失效'};
     if(Array.isArray(mediaSet))for(const item of mediaSet.slice(1))if(await imageHash(item.url)!==item.sha256)return{ok:false,reason:'多圖原始內容已變更，須重新審核整組圖片'};
@@ -73,6 +74,7 @@ export async function recordAiReview(env,row,e,profile,checks){
   if(pastDelivery)throw Error('此篇已有平台發送嘗試或結果不明，必須先核對原始回執，不能重新AI核准');
   if(row.published_at)throw Error('已有正式發布紀錄，不能重新AI核准');
   const fp=await checks.fingerprint(row),result=evidence.assess(e,row.id,fp,row.image_url);
+  if(row.media_set_json&&row.media_set_json!=='[]'){const {matchesBoundMediaSet}=await import('./post-media-set.js');if(!matchesBoundMediaSet(row,evidence.reviewedMediaSet(e)))throw Error('AI審核整組圖片與正式編輯版本不一致');}
   const errors=checks.productMatchErrors(row);errors.push(...await checks.duplicatePostErrors(env,row));
   if(/(治療|改善|關節|卡卡|疲勞|精神不濟|補氣|生津|膠原蛋白|鈣質|台興山產有限公司)/.test([row.title,row.headline,row.copy,row.image_alt].join(' ')))errors.push('療效／不適合公開的品牌用語阻擋');
   if(errors.length){result.decision='REJECTED';result.reasons.push(...errors)}
