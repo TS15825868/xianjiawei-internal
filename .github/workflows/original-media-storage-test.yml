@@ -1,0 +1,24 @@
+name: Original media storage regression
+on:
+  pull_request:
+    paths:
+      - 'src/media-upload.js'
+      - 'src/ai-quality-review.js'
+      - 'tools/test-original-media-storage.mjs'
+      - '.github/workflows/original-media-storage-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check src/media-upload.js
+      - run: node --check src/ai-quality-review.js
+      - run: node --test tools/test-original-media-storage.mjs
+      - run: node --test tools/test-ai-image-fetch.mjs

@@ -1,6 +1,23 @@
 import {inspectMp4} from './mp4-review.js';
 const VIDEO_PART_BYTES=512*1024;
 const MAX_BYTES=700*1024;
+// Original publishing assets are opt-in, bounded and stored as D1-safe chunks.
+const ORIGINAL_MAX_BYTES=5*1024*1024;
+const ORIGINAL_PART_BYTES=512*1024;
+const ORIGINAL_STORAGE_BYTES=32*1024*1024;
+async function sha256Hex(buffer){
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function ensureOriginalImageSchema(env){
+  await env.DB.exec("CREATE TABLE IF NOT EXISTS original_image_sets (asset_id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, stored_bytes INTEGER NOT NULL)");
+  await env.DB.exec("CREATE TABLE IF NOT EXISTS original_image_chunks (asset_id TEXT NOT NULL, part INTEGER NOT NULL, data_base64 TEXT NOT NULL, PRIMARY KEY(asset_id,part))");
+}
+function matchesImageSignature(buffer,mime){
+  const b=new Uint8Array(buffer);
+  if(mime==='image/png')return b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v);
+  if(mime==='image/webp')return b.length>=12&&String.fromCharCode(...b.slice(0,4))==='RIFF'&&String.fromCharCode(...b.slice(8,12))==='WEBP';
+  return b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255;
+}
 function reviewBudget(env,key,max){
   const value=Number(env[key]);
   return Number.isSafeInteger(value)&&value>0&&value<=max?value:0;
@@ -142,10 +159,15 @@ export async function uploadMedia(request,env,profile){
   if(!file||typeof file.arrayBuffer!=='function') return json({error:'請先選擇圖片'},400);
   const mime=clean(file.type,'image/jpeg').toLowerCase();
   if(!/^image\/(jpeg|jpg|png|webp)$/.test(mime)) return json({error:'只接受 JPG、PNG 或 WebP 圖片'},400);
+  const original=params.get('original')==='1';
+  const maxBytes=original?ORIGINAL_MAX_BYTES:MAX_BYTES;
+  const tooLarge=original?'原圖不得超過 5MB':'圖片太大，請使用 700KB 以下的圖片';
+  if(file.size>maxBytes)return json({error:tooLarge},413);
   const buffer=await file.arrayBuffer();
   if(!buffer.byteLength) return json({error:'圖片內容為空'},400);
-  if(buffer.byteLength>MAX_BYTES) return json({error:'圖片太大，請使用 700KB 以下的圖片'},413);
-  const id=`IMG-${crypto.randomUUID()}`;
+  if(buffer.byteLength>maxBytes) return json({error:tooLarge},413);
+  if(original&&!matchesImageSignature(buffer,mime))return json({error:'圖片內容與檔案類型不符'},415);
+  const id=original?`IMG-ORIG-${crypto.randomUUID()}`:`IMG-${crypto.randomUUID()}`;
   const width=Math.max(0,Math.round(Number(form.get('width')||0)));
   const height=Math.max(0,Math.round(Number(form.get('height')||0)));
   const now=new Date().toISOString();
@@ -162,7 +184,7 @@ export async function uploadMedia(request,env,profile){
     ['category','貼文主圖'],
     ['source_type','upload'],
     ['file_url',''],
-    ['data_base64',bytesToBase64(buffer)],
+    ['data_base64',original?'':bytesToBase64(buffer)],
     ['mime_type',mime],
     ['width',width],
     ['height',height],
@@ -179,18 +201,49 @@ export async function uploadMedia(request,env,profile){
   const entries=candidates.filter(([name])=>name==='id'||existing.has(name));
   const columns=entries.map(([name])=>name);
   const placeholders=entries.map(()=>'?').join(',');
-  await env.DB.prepare(`INSERT INTO media_assets(${columns.join(',')}) VALUES(${placeholders})`)
-    .bind(...entries.map(([,value])=>value)).run();
+  let sha256;
+  if(original){
+    await ensureOriginalImageSchema(env);
+    sha256=await sha256Hex(buffer);
+    const parts=[];
+    for(let offset=0;offset<buffer.byteLength;offset+=ORIGINAL_PART_BYTES)parts.push(bytesToBase64(buffer.slice(offset,offset+ORIGINAL_PART_BYTES)));
+    const storage=parts.reduce((n,part)=>n+part.length+2048,2048);
+    // D1 batch is atomic. Every subsequent insert is conditional on the quota reservation.
+    const statements=[env.DB.prepare("INSERT INTO original_image_sets(asset_id,bytes,sha256,stored_bytes) SELECT ?,?,?,? WHERE (SELECT COALESCE(SUM(stored_bytes),0) FROM original_image_sets)+?<=?").bind(id,buffer.byteLength,sha256,storage,storage,ORIGINAL_STORAGE_BYTES),
+      env.DB.prepare(`INSERT INTO media_assets(${columns.join(',')}) SELECT ${placeholders} WHERE EXISTS(SELECT 1 FROM original_image_sets WHERE asset_id=?)`).bind(...entries.map(([,value])=>value),id),
+      ...parts.map((part,index)=>env.DB.prepare("INSERT INTO original_image_chunks(asset_id,part,data_base64) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM original_image_sets WHERE asset_id=?)").bind(id,index,part,id))];
+    const results=await env.DB.batch(statements);
+    if(results[0]?.meta?.changes!==1)return json({error:'原圖儲存容量已達上限'},429);
+  }else{
+    await env.DB.prepare(`INSERT INTO media_assets(${columns.join(',')}) VALUES(${placeholders})`)
+      .bind(...entries.map(([,value])=>value)).run();
+  }
 
   const origin=new URL(request.url).origin;
-  return json({ok:true,id,url:`${origin}/media/${encodeURIComponent(id)}`,mime_type:mime,bytes:buffer.byteLength,width,height,created_at:now},201);
+  return json({ok:true,id,url:`${origin}/media/${encodeURIComponent(id)}`,mime_type:mime,bytes:buffer.byteLength,width,height,created_at:now,...(original?{original:true,sha256}:{})},201);
 }
 
 export async function serveMedia(request,env,id){
   await ensureMediaSchema(env);
   const row=await env.DB.prepare('SELECT mime_type,data_base64,bytes FROM media_assets WHERE id=? LIMIT 1').bind(id).first();
   if(!row) return new Response('Not Found',{status:404,headers:{'cache-control':'no-store'}});
-  const bytes=base64ToBytes(row.data_base64||'');
+  let bytes;
+  if(id.startsWith('IMG-ORIG-')){
+    const meta=await env.DB.prepare('SELECT bytes,sha256 FROM original_image_sets WHERE asset_id=?').bind(id).first();
+    const invalid=()=>new Response('Incomplete original image',{status:500,headers:{'cache-control':'no-store'}});
+    if(!meta||!Number.isSafeInteger(meta.bytes)||meta.bytes<1||meta.bytes>ORIGINAL_MAX_BYTES||meta.bytes!==row.bytes)return invalid();
+    const result=await env.DB.prepare('SELECT part,data_base64 FROM original_image_chunks WHERE asset_id=? ORDER BY part').bind(id).all();
+    const parts=result.results||[];
+    if(parts.length!==Math.ceil(meta.bytes/ORIGINAL_PART_BYTES))return invalid();
+    bytes=new Uint8Array(meta.bytes);
+    for(let i=0;i<parts.length;i++){
+      if(parts[i].part!==i)return invalid();
+      const part=base64ToBytes(parts[i].data_base64);
+      if(part.length!==Math.min(ORIGINAL_PART_BYTES,meta.bytes-i*ORIGINAL_PART_BYTES))return invalid();
+      bytes.set(part,i*ORIGINAL_PART_BYTES);
+    }
+    if(await sha256Hex(bytes.buffer)!==meta.sha256)return invalid();
+  }else bytes=base64ToBytes(row.data_base64||'');
   return new Response(bytes,{status:200,headers:{
     'content-type':row.mime_type||'image/jpeg',
     'content-length':String(row.bytes||bytes.byteLength),
