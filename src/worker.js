@@ -93,6 +93,7 @@ async function ensureSchema(env){
     for(const definition of ["proposed_scheduled_at TEXT","image_alt TEXT NOT NULL DEFAULT ''","image_source TEXT NOT NULL DEFAULT '官方素材'","image_approved INTEGER NOT NULL DEFAULT 0","image_width INTEGER NOT NULL DEFAULT 0","image_height INTEGER NOT NULL DEFAULT 0","image_bytes INTEGER NOT NULL DEFAULT 0","image_quality_status TEXT NOT NULL DEFAULT 'unknown'","approved_by TEXT","approved_at TEXT","published_at TEXT","media_id TEXT","review_note TEXT NOT NULL DEFAULT ''","brand_check_json TEXT NOT NULL DEFAULT '{}'","rejection_reason TEXT NOT NULL DEFAULT ''"]){await addColumn(env,'social_posts',definition);}
     for(const definition of ["attempt_count INTEGER NOT NULL DEFAULT 0","last_attempt_at TEXT","published_at TEXT","remote_id TEXT NOT NULL DEFAULT ''","response_json TEXT NOT NULL DEFAULT ''","error_text TEXT NOT NULL DEFAULT ''","created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP","updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"]){await addColumn(env,'social_publish_deliveries',definition);}
     await ensureSocialPostStatusSchema(env);
+    await addColumn(env,'social_posts',"media_set_json TEXT NOT NULL DEFAULT '[]'");
   })().catch((error)=>{schemaPromise=null;throw error;});
   return schemaPromise;
 }
@@ -166,14 +167,15 @@ async function deleteRecord(request,env,profile,module,id){
 }
 
 function mapPost(row){
-  let platforms=[];try{platforms=JSON.parse(row.platforms_json||'[]');}catch{}
-  return{id:row.id,title:row.title||'',headline:cleanMultiline(row.headline||''),copy:cleanMultiline(row.copy||''),category:row.category||'日常節奏',platforms,status:row.status||'draft',scheduled_at:row.scheduled_at||'',proposed_scheduled_at:row.proposed_scheduled_at||'',approved_by:row.approved_by||'',approved_at:row.approved_at||'',published_at:row.published_at||'',image_url:row.image_url||'',image_alt:row.image_alt||'',image_source:row.image_source||'官方素材',image_approved:Number(row.image_approved||0)===1,image_width:safeInt(row.image_width),image_height:safeInt(row.image_height),image_bytes:safeInt(row.image_bytes),image_quality_status:row.image_quality_status||'unknown',created_by:row.created_by||'',created_at:row.created_at||'',updated_at:row.updated_at||'',owner_review_required:!['published','archived'].includes(row.status),auto_approve:false,auto_schedule:false,auto_publish:false,line_voom_manual_only:true};
+  let platforms=[],mediaSet=[];try{platforms=JSON.parse(row.platforms_json||'[]');}catch{}try{mediaSet=JSON.parse(row.media_set_json||'[]');}catch{}
+  return{id:row.id,media_set:mediaSet,title:row.title||'',headline:cleanMultiline(row.headline||''),copy:cleanMultiline(row.copy||''),category:row.category||'日常節奏',platforms,status:row.status||'draft',scheduled_at:row.scheduled_at||'',proposed_scheduled_at:row.proposed_scheduled_at||'',approved_by:row.approved_by||'',approved_at:row.approved_at||'',published_at:row.published_at||'',image_url:row.image_url||'',image_alt:row.image_alt||'',image_source:row.image_source||'官方素材',image_approved:Number(row.image_approved||0)===1,image_width:safeInt(row.image_width),image_height:safeInt(row.image_height),image_bytes:safeInt(row.image_bytes),image_quality_status:row.image_quality_status||'unknown',created_by:row.created_by||'',created_at:row.created_at||'',updated_at:row.updated_at||'',owner_review_required:!['published','archived'].includes(row.status),auto_approve:false,auto_schedule:false,auto_publish:false,line_voom_manual_only:true};
 }
 async function getPost(env,id){const row=await env.DB.prepare('SELECT * FROM social_posts WHERE id=? LIMIT 1').bind(id).first();return row?mapPost(row):null;}
 async function listPosts(env){const result=await env.DB.prepare("SELECT * FROM social_posts WHERE status<>'archived' ORDER BY datetime(updated_at) DESC,datetime(created_at) DESC").all();return(result.results||[]).map(mapPost);}
 async function createPost(request,env,profile){
   if(!canWrite(profile,'posts'))return json({error:'沒有新增貼文權限'},403);
   const body=await readJson(request),now=new Date().toISOString(),width=safeInt(body.image_width),height=safeInt(body.image_height),quality=imageQuality(width,height);
+  if(body.media_set!==undefined)return json({error:'請先建立草稿，再使用完整輪播編輯'},400);
   const selection=validatePostPlatformSelection(body.platforms);
   if(!selection.ok)return json({error:selection.error},400);
   const post={id:makeId('XJW'),title:clean(body.title),headline:cleanMultiline(body.headline),copy:cleanMultiline(body.copy),category:clean(body.category,'日常節奏'),platforms:selection.platforms,image_url:clean(body.image_url),image_alt:clean(body.image_alt),image_source:clean(body.image_source,'官方素材'),image_width:width,image_height:height,image_bytes:safeInt(body.image_bytes),image_quality_status:clean(body.image_quality_status,quality.status)};
@@ -186,6 +188,25 @@ async function updatePost(request,env,profile,id){
   const before=await getPost(env,id);if(!before)return json({error:'找不到貼文'},404);
   if(before.published_at||['published','archived','manual_required'].includes(before.status))return json({error:'已發布、封存或人工接手中的貼文不可覆寫'},409);
   const body=await readJson(request),now=new Date().toISOString();
+  const existing=Array.isArray(before.media_set)&&before.media_set.length>0;
+  const multiEdit=body.media_set!==undefined;
+  if(existing&&!multiEdit)return json({error:'此篇已綁定完整輪播，請使用多圖編輯器，不能只修改首圖'},409);
+  if(multiEdit){
+    if(!['draft','pending_review'].includes(before.status)||before.approved_by||before.scheduled_at)return json({error:'只允許修改未核准、未排程的完整輪播'},409);
+    if(body.expected_updated_at!==before.updated_at)return json({error:'貼文已變更，請重新載入'},409);
+    const {resolveOriginalMediaSet}=await import('./post-media-set.js');
+    let items;
+    try{items=await resolveOriginalMediaSet(env,body.media_set,new URL(request.url).origin);}catch(error){return json({error:String(error.message||error)},422);}
+    const selection=validatePostPlatformSelection(body.platforms===undefined?before.platforms:body.platforms);
+    if(!selection.ok||selection.platforms.some(x=>!['Facebook','Instagram','Threads'].includes(x)))return json({error:'輪播僅可選擇已支援的 Facebook、Instagram、Threads'},400);
+    const title=clean(body.title,before.title),headline=cleanMultiline(body.headline,before.headline),copy=cleanMultiline(body.copy,before.copy),category=clean(body.category,before.category);
+    if(!title||!copy)return json({error:'標題與文案不可空白'},400);
+    const first=items[0],quality=items.every(item=>imageQuality(item.width,item.height).status==='clear')?'clear':'needs_review';
+    const sql="UPDATE social_posts SET title=?,headline=?,copy=?,category=?,platforms_json=?,image_url=?,image_alt=?,image_source=?,image_width=?,image_height=?,image_bytes=?,image_quality_status=?,media_set_json=?,image_approved=0,status='draft',scheduled_at=NULL,approved_by=NULL,approved_at=NULL,updated_at=? WHERE id=? AND status IN ('draft','pending_review') AND published_at IS NULL AND scheduled_at IS NULL AND approved_by IS NULL AND COALESCE(updated_at,'')=? AND NOT EXISTS(SELECT 1 FROM social_metricool_sync WHERE post_id=social_posts.id) AND NOT EXISTS(SELECT 1 FROM social_publish_deliveries WHERE post_id=social_posts.id AND (COALESCE(attempt_count,0)>0 OR last_attempt_at IS NOT NULL OR published_at IS NOT NULL OR TRIM(COALESCE(remote_id,''))<>'' OR status IN ('sending','retry','published','manual_required','permanent_failed')))";
+    const applied=await env.DB.prepare(sql).bind(title,headline,copy,category,JSON.stringify(selection.platforms),first.url,first.alt,'貼文中心直接上傳｜使用者人工指定',first.width,first.height,first.bytes,quality,JSON.stringify(items),now,id,before.updated_at||'').run();
+    if(Number(applied?.meta?.changes)!==1)return json({error:'版本或外部發布狀態已變更，未修改貼文'},409);
+    const after=await getPost(env,id);await audit(env,request,profile,'修改完整輪播並退回草稿','貼文',id,before,after);return json(after);
+  }
   const selection=body.platforms===undefined
     ?validatePostPlatformSelection(before.platforms)
     :validatePostPlatformSelection(body.platforms);
