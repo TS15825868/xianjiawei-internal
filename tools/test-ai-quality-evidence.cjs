@@ -13,6 +13,15 @@ assert.equal(run({...e,publication:{auto_publish:true}}),'NEEDS_HUMAN_REVIEW');
 assert.equal(run({...e,reviewed_at:'invalid-time'}),'NEEDS_HUMAN_REVIEW');
 assert.equal(run({...e,visual:{...e.visual,products_visible:true}}),'NEEDS_HUMAN_REVIEW');
 assert.equal(run({...e,visual:{...e.visual,products_visible:true,product_assets:[{product_id:'guilu-jiao',url:'https://example.com/a.jpg',sha256:'d'.repeat(64),original_photo_verified:true,pixel_preservation_evidence:'不可公開的舊產品'}]}}),'NEEDS_HUMAN_REVIEW');
+const gapNote='舊歷史圖片來源不可取得，保留缺件而非完整去重通過。';
+const gap={...e,checks:{...e.checks,duplicate:{result:'DEFER',evidence:gapNote}},risk:{level:'MEDIUM',uncertainties:[gapNote],flags:[]},historical_gap:{schema:'xjw-historical-gap-v2',authorization_ref:'owner-chat-2026-11-29',content_fingerprint:e.content_fingerprint,image_sha256:e.image_sha256,compared_posts:162,compared_image_hashes:169,missing_historical_media:15,known_duplicate:false,unresolved_similarity_candidates:0,current_media_verified:true,historical_only:true,comparison_scope:'比較現有正式貼文、可讀取圖片雜湊及已知相似候選，不宣稱不可取得的歷史資料已驗證。',missing_source_note:gapNote}};
+assert.equal(run(gap),'AI_APPROVED');
+assert.equal(assess(gap,'TEST',e.content_fingerprint,e.image_url).historical_gap_accepted,true);
+assert.equal(gap.checks.duplicate.result,'DEFER');
+for(const change of [{known_duplicate:true},{unresolved_similarity_candidates:1},{current_media_verified:false},{historical_only:false},{compared_posts:0},{image_sha256:'f'.repeat(64)},{authorization_ref:'invalid'}])assert.equal(run({...gap,historical_gap:{...gap.historical_gap,...change}}),'NEEDS_HUMAN_REVIEW');
+assert.equal(run({...gap,risk:{...gap.risk,flags:['unverified product']}}),'NEEDS_HUMAN_REVIEW');
+assert.equal(run({...gap,risk:{...gap.risk,uncertainties:[gapNote,'unknown current media']}}),'NEEDS_HUMAN_REVIEW');
+assert.equal(run({...gap,checks:{...gap.checks,brand:{result:'FAIL',evidence:'品牌錯誤不可因歷史缺件放行。'}}}),'REJECTED');
 console.log('PASS AI evidence: all16 + current hash + source + risk; FAIL rejects; UNKNOWN/higher risk needs human; edited content and unverified/retired packaging blocked; no human impersonation');
 (async()=>{
   const {recordAiReview,aiGate,AI_POLICY_VERSION}=await import('../src/ai-quality-review.js');
