@@ -17,6 +17,17 @@ assert.equal(body.uuid,'stable-uuid');assert.equal(body.publicationDate.dateTime
 // byte-for-byte unchanged. Threads-specific mentions require a separate
 // verified caption route; never add the username to all three networks.
 assert.equal(body.text,row.copy);
+const q={ok:true,decision:'AI_APPROVED',review_id:'review-multi',image_sha256:'a'.repeat(64),channels:['facebook','instagram','threads'],media_set:[{url:row.image_url,sha256:'a'.repeat(64),alt:row.image_alt},{url:'https://example.com/b.jpg',sha256:'b'.repeat(64),alt:'另一場景'}]};
+const limits={facebook:10,instagram:10,threads:10};
+const multi=metricoolBody(row,null,'2026-11-20T10:00:00+08:00',{verifiedQuality:q,verifiedPlatformLimits:limits});
+assert.deepEqual(multi.media,[row.image_url,'https://example.com/b.jpg']);
+assert.deepEqual(multi.mediaAltText,[row.image_alt,'另一場景']);
+assert.throws(()=>metricoolBody(row,null,'2026-11-20T10:00:00+08:00',{verifiedQuality:q}),/輪播上限/);
+assert.throws(()=>metricoolBody(row,null,'2026-11-20T10:00:00+08:00',{verifiedQuality:{...q,ok:false},verifiedPlatformLimits:limits}),/完整現版/);
+assert.throws(()=>metricoolBody(row,null,'2026-11-20T10:00:00+08:00',{verifiedQuality:q,verifiedPlatformLimits:{...limits,instagram:1}}),/輪播上限/);
+const remapped=metricoolBody(row,{template_json:JSON.stringify({media:['https://example.com/b.jpg',row.image_url],instagramData:{carouselTags:{'0':[{username:'other-permitted'}]}}})},'2026-11-20T10:00:00+08:00',{verifiedQuality:q,verifiedPlatformLimits:limits});
+assert.equal(remapped.instagramData.carouselTags['1'][0].username,'other-permitted');
+
 assert.deepEqual(body.instagramData.carouselTags['0'],[{username:'ct314069',x:0.88,y:0.88,deleted:false}]);
 const withTags=metricoolBody(row,{uuid:'same',template_json:JSON.stringify({media:[row.image_url],instagramData:{carouselTags:{'0':[{username:'other-permitted',x:0.1,y:0.2},{username:'ct314069',x:0.2,y:0.7}]}}})},'2026-11-20T10:00:00+08:00');
 assert.equal(withTags.instagramData.carouselTags['0'].length,2);

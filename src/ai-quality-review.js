@@ -40,11 +40,13 @@ export async function verifyCurrentAiQuality(env,row,fp){
     return{ok:false,reason:'AI授權平台與原審核時不一致，禁止擴大發布對象'};
   if(!['ok','clear','approved','passed','high'].includes(String(row.image_quality_status||'').toLowerCase()))
     return{ok:false,reason:'圖片品質缺少正式合格紀錄'};
+  const mediaSet=evidence.reviewedMediaSet(e);
   try{
     if(await imageHash(row.image_url)!==r.image_sha256)return{ok:false,reason:'正式發布圖片實體已變更，舊AI審核失效'};
+    if(Array.isArray(mediaSet))for(const item of mediaSet.slice(1))if(await imageHash(item.url)!==item.sha256)return{ok:false,reason:'多圖原始內容已變更，須重新審核整組圖片'};
   }catch{return{ok:false,reason:'正式發布圖片無法重新驗證'}}
   if(result.decision!=='AI_APPROVED')return{ok:false,reason:result.reasons.join('；')};
-  return{ok:true,reviewer_type:'AI',decision:'AI_APPROVED',reviewed_by:`ai:${r.model}`,reviewed_at:r.reviewed_at,fingerprint:fp,image_sha256:r.image_sha256,review_id:r.id,authorized_by:r.authorized_by,channels};
+  return{ok:true,reviewer_type:'AI',decision:'AI_APPROVED',reviewed_by:`ai:${r.model}`,reviewed_at:r.reviewed_at,fingerprint:fp,image_sha256:r.image_sha256,review_id:r.id,authorized_by:r.authorized_by,channels,...(mediaSet?{media_set:mediaSet}:{})};
 }
 // Existing human approval gate remains unchanged in scope; quality verification alone cannot publish.
 export async function aiGate(env,row,fp){
@@ -91,6 +93,8 @@ export async function recordAiReview(env,row,e,profile,checks){
   }
   if(result.decision==='AI_APPROVED'){
     if(await imageHash(row.image_url)!==e.image_sha256)throw Error('成圖內容與審核雜湊不一致');
+    const mediaSet=evidence.reviewedMediaSet(e);
+    if(Array.isArray(mediaSet))for(const item of mediaSet.slice(1))if(await imageHash(item.url)!==item.sha256)throw Error('多圖成圖與審核雜湊不一致');
     if(await imageHash(e.visual.mascot_reference.url)!==e.visual.mascot_reference.sha256)throw Error('角色原始參考雜湊不一致');
     for(const asset of e.visual.product_assets||[])if(await imageHash(asset.url)!==asset.sha256)throw Error('正式產品原圖雜湊不一致');
     if(checks.isWeatherPost(row)&&Date.now()-Date.parse(e.reviewed_at)>12*3600000){result.decision='NEEDS_HUMAN_REVIEW';result.reasons.push('天氣需重新查證')}

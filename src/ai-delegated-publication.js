@@ -91,6 +91,8 @@ export async function verifyDelegatedDispatch(env,post,{fingerprint,verifyQualit
   if(!grant||grant.owner_authorization_ref!==STANDING_AUTHORIZATION_REF)return {ok:false,reason:'沒有可查證的正式委任授權'};
   const fp=await fingerprint(post);
   const quality=await verifyQuality(env,post,fp);
+  // The existing native sender only supports a single image. Never silently drop reviewed media.
+  if(quality?.media_set?.length>1)return {ok:false,reason:'多圖須使用已驗證的輪播發布管道，不得降級成單圖'};
   const result=assessDelegatedPublication({grant,post,quality,publicationAt:grant.publication_at,now,enabled:true,phase:'dispatch'});
   if(!result.ok)return result;
   const errors=await checkContent(env,post);

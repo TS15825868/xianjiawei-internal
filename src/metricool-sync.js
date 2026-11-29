@@ -106,7 +106,7 @@ export function ownerInstagramTagData(row,prior={}){
   }
   return {...existing,type:'POST',autoPublish:true,carouselTags:list.length?{'0':list}:{}};
 }
-export function metricoolBody(row,link,at){
+export function metricoolBody(row,link,at,{verifiedQuality,verifiedPlatformLimits}={}){
   const channels=metricoolChannels(row);
   if(!channels)throw Error('貼文指定平台含未授權項目、重複平台或無有效平台，不能移交 Metricool');
   const prior=JSON.parse(link?.template_json||'{}');
@@ -124,8 +124,31 @@ export function metricoolBody(row,link,at){
   if(!Number.isFinite(Date.parse(at)))throw Error('Metricool 排程日期不合法');
   const dateTime=new Date(Date.parse(at)+8*3600000).toISOString().slice(0,19);
   const body={...prior,id:link?.metricool_id||undefined,uuid:link?.uuid||undefined,publicationDate:{dateTime,timezone:'Asia/Taipei'},text:row.copy,providers:channels.map(network=>({network})),media:[row.image_url],mediaAltText:[row.image_alt],saveExternalMediaFiles:true,draft:false,autoPublish:true};
+  const set=verifiedQuality?.media_set;
+  if(set!==undefined){
+    if(verifiedQuality?.ok!==true||verifiedQuality.decision!=='AI_APPROVED'||!verifiedQuality.review_id||!Array.isArray(set)||set.length<2||set[0]?.url!==row.image_url||set[0]?.sha256!==verifiedQuality.image_sha256||!set.every(a=>typeof a.url==='string'&&a.url.startsWith('https://')&&/^[a-f0-9]{64}$/.test(a.sha256||'')&&typeof a.alt==='string'&&a.alt.trim())||new Set(set.map(a=>a.url)).size!==set.length||new Set(set.map(a=>a.sha256)).size!==set.length||JSON.stringify([...channels].sort())!==JSON.stringify([...(verifiedQuality.channels||[])].sort()))throw Error('多圖必須由完整現版AI證據及同一發布平台授權');
+    if(channels.some(c=>!Number.isSafeInteger(verifiedPlatformLimits?.[c])||verifiedPlatformLimits[c]<set.length))throw Error('多圖需確認各平台實際輪播上限；禁止靜默截斷');
+    body.media=set.map(a=>a.url);
+    body.mediaAltText=set.map(a=>a.alt);
+  }
   if(channels.includes('facebook'))body.facebookData={...(prior.facebookData||{}),type:'POST'};
-  if(channels.includes('instagram'))body.instagramData=ownerInstagramTagData(row,prior);
+  if(channels.includes('instagram')){
+    if(!set)body.instagramData=ownerInstagramTagData(row,prior);
+    else{
+      const existing=prior.instagramData||{},tags=existing.carouselTags||{},old=Array.isArray(prior.media)?prior.media:[],mapped={};
+      for(const [key,list] of Object.entries(tags)){
+        if(!Array.isArray(list))throw Error('輪播標註格式錯誤');
+        if(!list.some(t=>!t.deleted))continue;
+        const index=body.media.indexOf(old[Number(key)]);
+        if(index<0)throw Error('舊輪播標註缺少對應媒體；禁止搬移或丟棄');
+        mapped[String(index)]=list.map(t=>({...t}));
+      }
+      if(!Object.values(mapped).flat().some(t=>!t.deleted&&clean(t.username).replace(/^@/,'').toLowerCase()===OWNER_INSTAGRAM_USERNAME)){
+        mapped['0']=[...(mapped['0']||[]),{username:OWNER_INSTAGRAM_USERNAME,x:0.88,y:0.88,deleted:false}];
+      }
+      body.instagramData={...existing,type:'POST',autoPublish:true,carouselTags:mapped};
+    }
+  }
   if(channels.includes('threads'))body.threadsData={...(prior.threadsData||{}),type:'POST'};
   return body;
 }

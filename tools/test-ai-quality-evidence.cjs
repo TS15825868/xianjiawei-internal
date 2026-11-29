@@ -22,6 +22,11 @@ for(const change of [{known_duplicate:true},{unresolved_similarity_candidates:1}
 assert.equal(run({...gap,risk:{...gap.risk,flags:['unverified product']}}),'NEEDS_HUMAN_REVIEW');
 assert.equal(run({...gap,risk:{...gap.risk,uncertainties:[gapNote,'unknown current media']}}),'NEEDS_HUMAN_REVIEW');
 assert.equal(run({...gap,checks:{...gap.checks,brand:{result:'FAIL',evidence:'品牌錯誤不可因歷史缺件放行。'}}}),'REJECTED');
+const mediaItem=(position,url,sha256)=>({position,url,sha256,alt:'仙加味活動情境插畫說明',scene_evidence:'原圖實看並比對文案，畫面場景與其他圖片不同且符合品牌。',brand_ok:true,copy_match:true,visual_ok:true,rights_verified:true,product_authority_verified:true,compliance_ok:true,distinct_scene_verified:true,history_comparison_verified:true});
+const mediaSet={schema:'xjw-reviewed-media-set-v1',content_fingerprint:e.content_fingerprint,items:[mediaItem(0,e.image_url,e.image_sha256),mediaItem(1,'https://raw.githubusercontent.com/example/b.jpg','e'.repeat(64))]};
+assert.equal(run({...e,media_set:mediaSet}),'AI_APPROVED');
+for(const items of [[mediaSet.items[1],mediaSet.items[0]],[mediaSet.items[0],{...mediaSet.items[1],sha256:e.image_sha256}],[mediaSet.items[0],{...mediaSet.items[1],rights_verified:false}],[mediaSet.items[0],{...mediaSet.items[1],distinct_scene_verified:false}],[mediaSet.items[0]]])assert.equal(run({...e,media_set:{...mediaSet,items}}),'NEEDS_HUMAN_REVIEW');
+assert.equal(run({...e,media_set:{...mediaSet,content_fingerprint:'f'.repeat(64)}}),'NEEDS_HUMAN_REVIEW');
 console.log('PASS AI evidence: all16 + current hash + source + risk; FAIL rejects; UNKNOWN/higher risk needs human; edited content and unverified/retired packaging blocked; no human impersonation');
 (async()=>{
   const {recordAiReview,aiGate,AI_POLICY_VERSION}=await import('../src/ai-quality-review.js');
