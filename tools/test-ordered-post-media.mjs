@@ -1,0 +1,34 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {resolveOriginalMediaSet,matchesBoundMediaSet} from '../src/post-media-set.js';
+import {fingerprint} from '../src/publishing-review-gate-entry.js';
+import {metricoolBody} from '../src/metricool-sync.js';
+const origin='https://xianjiawei-internal.tung314069.workers.dev';
+const images=Array.from({length:5},(_,i)=>({id:'IMG-ORIG-00000000-0000-4000-8000-00000000000'+i,sha256:String(i+1).repeat(64),alt:'青山王祭活動插畫第'+(i+1)+'張'}));
+const env={DB:{prepare(){return{bind(id){this.id=id;return this},async first(){const match=images.find(a=>a.id===this.id);return match?{bytes:900000,original_bytes:900000,width:1536,height:1536,mime_type:'image/png',sha256:match.sha256}:null}}}}};
+test('five original images bind in exact order with authoritative metadata',async()=>{
+ const set=await resolveOriginalMediaSet(env,images,origin);
+ assert.equal(set.length,5);
+ assert.deepEqual(set.map(a=>a.id),images.map(a=>a.id));
+ assert.equal(set[0].bytes,900000);
+ const row={id:'P',image_url:set[0].url,image_alt:set[0].alt,media_set_json:JSON.stringify(set),platforms_json:'["Facebook","Instagram","Threads"]',copy:'仙加味與萬華在地文化'};
+ const reviewed=set.map(({url,sha256,alt})=>({url,sha256,alt}));
+ assert.equal(matchesBoundMediaSet(row,reviewed),true);
+ assert.equal(matchesBoundMediaSet(row,[...reviewed].reverse()),false);
+ assert.equal(matchesBoundMediaSet(row,reviewed.slice(0,1)),false);
+ const reordered=[set[0],set[2],set[1],set[3],set[4]].map((a,position)=>({...a,position}));
+ assert.notEqual(await fingerprint(row),await fingerprint({...row,media_set_json:JSON.stringify(reordered)}));
+ const single={...row,media_set_json:'[]'};const {media_set_json,...legacy}=single;
+ assert.equal(await fingerprint(single),await fingerprint(legacy));
+ const at='2026-12-01T02:00:00Z';
+ const quality={ok:true,decision:'AI_APPROVED',review_id:'R',image_sha256:reviewed[0].sha256,channels:['facebook','instagram','threads'],media_set:reviewed};
+ const limits={facebook:10,instagram:10,threads:10};
+ assert.throws(()=>metricoolBody(row,null,at),/禁止單圖/);
+ assert.throws(()=>metricoolBody(row,null,at,{verifiedQuality:{...quality,media_set:[...reviewed].reverse()},verifiedPlatformLimits:limits}),/禁止單圖/);
+ assert.throws(()=>metricoolBody(row,null,at,{verifiedQuality:quality,verifiedPlatformLimits:{...limits,threads:4}}),/輪播上限/);
+ const payload=metricoolBody(row,null,at,{verifiedQuality:quality,verifiedPlatformLimits:limits});
+ assert.deepEqual(payload.media,reviewed.map(a=>a.url));assert.deepEqual(payload.mediaAltText,reviewed.map(a=>a.alt));
+});
+test('unknown, modified, duplicate and short alt references fail closed',async()=>{
+ for(const items of [[images[0]], [images[0],images[0]], [images[0],{...images[1],sha256:'f'.repeat(64)}],[images[0],{...images[1],alt:'短'}],[images[0],{...images[1],id:'IMG-ORIG-ffffffff-ffff-4fff-8fff-ffffffffffff'}]])await assert.rejects(resolveOriginalMediaSet(env,items,origin));
+});
