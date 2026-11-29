@@ -10,11 +10,11 @@ source=source.replace("import {recordAiDeferral} from './ai-review-deferral.js';
 source=source.replace("import app from './flexible-publish-entry.js';",`const app={fetch:async()=>Response.json(globalThis.imageTestProfile)};`)
 .replace("import {assessAutopublishCandidate} from './ai-autopublish-policy.js';",'const assessAutopublishCandidate=()=>({});')
 .replace("import {enqueueMetricool,metricoolOwns,metricoolImmediate} from './metricool-sync.js';",'const enqueueMetricool=async()=>({}),metricoolOwns=async()=>true,metricoolImmediate=async()=>({});')
-.replace("import {imageHash,recordAiReview,aiGate,ensureAiSchema} from './ai-quality-review.js';",'const imageHash=()=>"",recordAiReview=()=>{},aiGate=()=>{};')
+.replace("import {imageHash,recordAiReview,aiGate,ensureAiSchema} from './ai-quality-review.js';",'const imageHash=async url=>globalThis.imageTestHashes?.[url]||"",recordAiReview=()=>{},aiGate=()=>{};')
 .replace("import { publishedPlatformReceiptHold } from './external-published-receipt-holds.js';",'const publishedPlatformReceiptHold=row=>row.id==="RECEIPT"?{reason:"Published receipt"}:null;');
 const {reviewExistingImage,imageReviewContext,validOriginalImageReview,fingerprint,REQUIRED_CHECKS,productMatchErrors,gateState}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 function fixture(){
- globalThis.imageTestProfile={email:'owner@example.com',role:'owner'};
+ globalThis.imageTestProfile={email:'owner@example.com',role:'owner'};globalThis.imageTestHashes={};
  const db=new DatabaseSync(':memory:');
  db.exec(`CREATE TABLE social_posts(id TEXT PRIMARY KEY,title TEXT,headline TEXT,copy TEXT,category TEXT,status TEXT,image_url TEXT,image_alt TEXT,image_source TEXT,image_width INTEGER,image_height INTEGER,image_quality_status TEXT,updated_at TEXT,published_at TEXT,image_approved INTEGER,approved_by TEXT,approved_at TEXT,scheduled_at TEXT);
  CREATE TABLE audit_logs(id TEXT PRIMARY KEY,actor_email TEXT,action TEXT,entity_type TEXT,entity_id TEXT,before_json TEXT,after_json TEXT,ip TEXT);
@@ -56,3 +56,25 @@ test('uncertain platform delivery blocks precheck and a concurrent delivery bloc
 test('insufficient evidence has a distinct defer decision and never approves',async()=>{const f=fixture(),p=await f.proof();p.decision='defer';p.review_checklist={};assert.equal((await reviewExistingImage(f.req(p),f.env,{},'P')).status,200);const log=JSON.parse(f.db.prepare('SELECT after_json FROM audit_logs').get().after_json);assert.equal(log.decision,'defer');assert.equal(f.row().image_quality_status,'needs_review');assert(productMatchErrors(f.row()).some(e=>e.includes('證據不足')));assert.equal((await gateState(f.env,f.row())).ok,false);assert.equal(log.human_review_required,true);assert.equal(f.row().status,'pending_review');assert.equal(f.row().approved_by,null);assert.equal(await validOriginalImageReview(f.env,f.row()),false)});
 
 test('defer of previously passed image remains uncertain rather than rejected',async()=>{const f=fixture();f.db.exec("UPDATE social_posts SET image_quality_status='passed'");const p=await f.proof();p.decision='defer';p.review_checklist={};assert.equal((await reviewExistingImage(f.req(p),f.env,{},'P')).status,200);assert.equal(f.row().image_quality_status,'needs_review');assert.equal(f.row().image_approved,0);assert.equal(f.row().approved_by,null);assert.equal(f.row().scheduled_at,null);assert.equal(await validOriginalImageReview(f.env,f.row()),false);assert.equal((await gateState(f.env,f.row())).ok,false);});
+
+test('carousel visual review preserves every original and refuses incomplete or changed evidence',async()=>{
+ const f=fixture();
+ f.db.exec("ALTER TABLE social_posts ADD COLUMN media_set_json TEXT NOT NULL DEFAULT '[]'");
+ const items=Array.from({length:5},(_,i)=>({position:i,url:'https://example.com/'+i+'.jpg',sha256:String(i+1).repeat(64),alt:'廟會活動情境原圖第'+(i+1)+'張',bytes:950000,width:1199,height:1312}));
+ f.db.prepare("UPDATE social_posts SET image_url=?,image_alt=?,media_set_json=?,image_quality_status='needs_review'").run(items[0].url,items[0].alt,JSON.stringify(items));
+ globalThis.imageTestHashes=Object.fromEntries(items.map(x=>[x.url,x.sha256]));
+ const context=await (await imageReviewContext(f.req({}),f.env,{},'P')).json();
+ assert.equal(context.media_set.length,5);assert.equal(context.media_set[2].width,1199);
+ const p=await f.proof();
+ assert.equal((await reviewExistingImage(f.req(p),f.env,{},'P')).status,409);
+ p.media_visual_review=items.map(x=>({position:x.position,url:x.url,sha256:x.sha256,checked:true,visual_evidence:'已實際比對此張廟會畫面及角色動作，確認符合文案且未見不適當公開資訊'}));
+ assert.equal((await reviewExistingImage(f.req({...p,media_visual_review:[...p.media_visual_review].reverse()}),f.env,{},'P')).status,409);
+ globalThis.imageTestHashes[items[4].url]='f'.repeat(64);
+ assert.equal((await reviewExistingImage(f.req(p),f.env,{},'P')).status,409);
+ globalThis.imageTestHashes[items[4].url]=items[4].sha256;
+ assert.equal((await reviewExistingImage(f.req(p),f.env,{},'P')).status,200);
+ assert.equal(f.row().media_set_json,JSON.stringify(items));assert.equal(f.row().image_quality_status,'passed');assert.equal(f.row().status,'pending_review');assert.equal(f.row().image_approved,0);assert.equal(f.row().approved_by,null);
+ assert.equal(await validOriginalImageReview(f.env,f.row()),true);
+ const after=JSON.parse(f.db.prepare('SELECT after_json FROM audit_logs').get().after_json);assert.equal(after.media_visual_review.length,5);
+ f.db.prepare('UPDATE social_posts SET media_set_json=?').run(JSON.stringify(items.slice(0,2)));assert.equal(await validOriginalImageReview(f.env,f.row()),false);
+});
