@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {uploadMedia,serveMedia} from '../src/media-upload.js';
+import {approvedAiImageSource} from '../src/ai-quality-review.js';
 
 test('original upload preserves bytes, legacy uploads, quota, permissions and atomic failure',async()=>{
  const db=new DatabaseSync(':memory:');
@@ -23,6 +24,9 @@ test('original upload preserves bytes, legacy uploads, quota, permissions and at
  assert.equal(saved.sha256,createHash('sha256').update(bytes).digest('hex'));
  assert.equal(saved.bytes,bytes.length);
  assert.equal(saved.original,true);
+ assert.equal(approvedAiImageSource('https://xianjiawei-internal.tung314069.workers.dev/media/'+saved.id),true);
+ assert.equal(approvedAiImageSource('https://untrusted.invalid/media/'+saved.id),false);
+ assert.equal(approvedAiImageSource('https://xianjiawei-internal.tung314069.workers.dev/media/'+saved.id+'?modified=1'),false);
  const served=await read(saved.id);assert.equal(served.status,200);
  assert.deepEqual(Buffer.from(await served.arrayBuffer()),bytes);
  assert.equal(count('original_image_chunks'),7);
