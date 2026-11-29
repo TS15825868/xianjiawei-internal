@@ -1,0 +1,125 @@
+{
+  "authorized_by": "tung314069@gmail.com",
+  "items": [
+    {
+      "reviewer_type": "AI",
+      "model": "ChatGPT-current-source-visual-review",
+      "post_id": "XJW-c55a7dab-2d38-4454-aec5-5f8fd350e77e",
+      "content_fingerprint": "099abe970cfd82c1dff11a10196c3001e100ef7049fb9a9e5ce0b9b66e4eaa8f",
+      "image_url": "https://raw.githubusercontent.com/TS15825868/xianjiawei-internal/2b2fbc6778d8da74c863db31825edd34ccbb993d/ops/publication-media/20261129/qingshan-face-painting.jpg",
+      "image_sha256": "079e5f14cb3120f1cc3470ded79ccac9f46fdb15c313e602a11e37d17a5c3c7d",
+      "checks": {
+        "brand": {
+          "result": "PASS",
+          "evidence": "公開文案名稱及標語正確，使用者認可的節慶插畫不加入舊公司名。"
+        },
+        "product": {
+          "result": "PASS",
+          "evidence": "實際儲存圖片無商品或包裝，文案為地方文化紀錄，未推銷產品。"
+        },
+        "specification": {
+          "result": "PASS",
+          "evidence": "無商品與規格，不適用產品規格比對，無虛構規格。"
+        },
+        "pricing_activity": {
+          "result": "PASS",
+          "evidence": "無商品價格、優惠或促銷宣稱；為親子文化活動。"
+        },
+        "season": {
+          "result": "PASS",
+          "evidence": "紅色帳篷與長袖衣著和十一月底活動情境一致。"
+        },
+        "weather": {
+          "result": "PASS",
+          "evidence": "不宣稱實際氣象，插畫不是現場實拍證據。"
+        },
+        "occasion": {
+          "result": "PASS",
+          "evidence": "使用者實拍有神將畫臉體驗、爐主樂園及遊樂設施，並確認南萬華暗訪到場未拍照。"
+        },
+        "location": {
+          "result": "PASS",
+          "evidence": "使用者提供本次青山祭活動照片，包含神將畫臉體驗招牌及爐主樂園；配圖明示情境插畫，非特定街景實拍。"
+        },
+        "scene_environment": {
+          "result": "PASS",
+          "evidence": "已目視原始JPEG：紅帳篷、紅板凳、師傅彩繪臉譜，對應文案所述活動之一；單圖未聲稱涵蓋所有遊樂設施。"
+        },
+        "temperature": {
+          "result": "PASS",
+          "evidence": "未涉及飲品或冷熱；衣著與戶外活動無衝突。"
+        },
+        "expression": {
+          "result": "PASS",
+          "evidence": "小老闆專注配合彩繪，師傅神情親切，符合體驗情境。"
+        },
+        "action": {
+          "result": "PASS",
+          "evidence": "師傅持畫筆、孩童坐在紅板凳上，紅白黑臉譜清楚可見。"
+        },
+        "mascot_companions": {
+          "result": "PASS",
+          "evidence": "已目視正式工作桌參考與本圖，均為短黑髮大眼Q版小老闆及獨立小鹿小烏龜；本圖節慶造型、配件不同，沿用使用者已認可成圖。"
+        },
+        "physical_scale": {
+          "result": "PASS",
+          "evidence": "圖無商品，不適用產品尺寸比對；人物與板凳及兩個獨立角色相對比例自然。"
+        },
+        "duplicate": {
+          "result": "DEFER",
+          "evidence": "已核對162篇正式D1其他貼文，最高文字相似度0.3161為北萬華暗訪，主圖網址無重複；169份官網圖片SHA索引無相同SHA，但15份歷史媒體及早期輪播子圖尚缺，不能宣稱完整去重。"
+        },
+        "compliance_final": {
+          "result": "PASS",
+          "evidence": "文案明示情境插畫，南萬華暗訪未拍照，無醫療食品功效、價格、門市承諾或舊公司名。"
+        }
+      },
+      "risk": {
+        "level": "MEDIUM",
+        "uncertainties": [
+          "15份不可取得歷史媒體與早期輪播子圖尚未完成全量去重"
+        ],
+        "flags": []
+      },
+      "visual": {
+        "image_sha256": "079e5f14cb3120f1cc3470ded79ccac9f46fdb15c313e602a11e37d17a5c3c7d",
+        "scene_summary": "目視正式D1原始JPEG及GitHub逐位元一致成圖：短黑髮小老闆坐紅板凳接受師傅紅白黑臉譜彩繪，小鹿與小烏龜分開在旁，紅色帳篷背景。",
+        "mascot_reference": {
+          "url": "https://raw.githubusercontent.com/TS15825868/xianjiawei/main/images/posts/formal-v20260904/first-post-work-rest-qmascot.webp",
+          "sha256": "0c73c6cd5a4ac8942a89d160838789744a813f617536e8d8c26260867ccf14d2"
+        },
+        "products_visible": false,
+        "product_assets": []
+      },
+      "publication": {
+        "approved": false,
+        "auto_publish": false,
+        "auto_schedule": false
+      },
+      "current_image_visual_observation": {
+        "sha256": "079e5f14cb3120f1cc3470ded79ccac9f46fdb15c313e602a11e37d17a5c3c7d",
+        "bytes": 546654,
+        "width": 1122,
+        "height": 1402,
+        "source": "D1 exact bytes viewed; GitHub pinned blob identical",
+        "observed": true
+      },
+      "reviewed_at": "2026-11-29T04:16:30.832Z",
+      "historical_gap": {
+        "schema": "xjw-historical-gap-v2",
+        "authorization_ref": "owner-chat-2026-11-29",
+        "content_fingerprint": "099abe970cfd82c1dff11a10196c3001e100ef7049fb9a9e5ce0b9b66e4eaa8f",
+        "image_sha256": "079e5f14cb3120f1cc3470ded79ccac9f46fdb15c313e602a11e37d17a5c3c7d",
+        "compared_posts": 162,
+        "compared_image_hashes": 169,
+        "missing_historical_media": 15,
+        "known_duplicate": false,
+        "unresolved_similarity_candidates": 0,
+        "current_media_verified": true,
+        "historical_only": true,
+        "comparison_scope": "162篇其他正式D1貼文之文案及主圖網址比對；169份官網圖像SHA索引比對；最高文案相似0.3161已判斷不同切角。未聲稱完成全歷史感知雜湊或輪播子圖檢查，缺件依使用者新版授權保留。",
+        "missing_source_note": "15份不可取得歷史媒體與早期輪播子圖尚未完成全量去重"
+      }
+    }
+  ]
+}
