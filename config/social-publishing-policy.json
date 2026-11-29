@@ -63,7 +63,7 @@
     "failedImageStatus": "draft_until_regenerated_then_pending_review",
     "qualityLabelDoesNotReplaceEvidenceVisualReview": true,
     "userApprovedVisualDirectionAt": "2026-10-28",
-    "userApprovedVisualDirection": "使用者已確認所示小老闆、小鹿、小烏龜之完整生活情境插畫風格可接受；不因屬Q版插畫或原有舊品質標記就一律要求重製。依每篇圖文一致、角色一致、無亂碼、無重複及產品原圖真實性逐項審核。",
+    "userApprovedVisualDirection": "2026-11-30新版單人精緻自然半寫實Q版小老闆為身份最高基準；實際核對同一人五官、臉型、短黑髮、神韻及兒童比例，依情境保留服裝、鞋褲、表情及動作。品牌制服選用，不強制圍裙或胸章；小鹿、小烏龜按需要加入，彼此分開，不強制同框。 既有圖文一致且品質良好的素材可保留；換圖或新增輪播須重建現版證據。",
     "userApprovedExamples": [
       "郊外散步夕陽",
       "萬華店內整理筆記",
@@ -71,7 +71,7 @@
       "小玻璃裸罐於店內展示",
       "居家介紹180cc鋁袋成分的情境"
     ],
-    "reviewDistinction": "生活內容必須自然連結仙加味或正式產品並有對應情境圖；不強制展示商品本體。正常立體光影不構成退件理由。小老闆為主要角色，小鹿及小烏龜可依構圖擇一，但不得融合。",
+    "reviewDistinction": "生活內容須自然連結仙加味或正式產品及對應情境圖，不強制展示商品本體；2026-11-30新版單人精緻自然半寫實Q版小老闆為身份最高基準；實際核對同一人五官、臉型、短黑髮、神韻及兒童比例，依情境保留服裝、鞋褲、表情及動作。品牌制服選用，不強制圍裙或胸章；小鹿、小烏龜按需要加入，彼此分開，不強制同框。",
     "textOnlyPolicy": "本輪三平台共用內容皆須合格情境媒體；保留歷史已發布內容，不追溯修改。"
   },
   "productImagePolicy": {
@@ -156,7 +156,7 @@
     "replaceEvergreenSlot": true,
     "shiftReplacedEvergreenForward": true,
     "preserveRealScene": true,
-    "mascotTransform": "真人小老闆可轉為正式Q版小老闆，加入分開的小鹿與小烏龜",
+    "mascotTransform": "2026-11-30新版單人精緻自然半寫實Q版小老闆為身份最高基準；實際核對同一人五官、臉型、短黑髮、神韻及兒童比例，依情境保留服裝、鞋褲、表情及動作。品牌制服選用，不強制圍裙或胸章；小鹿、小烏龜按需要加入，彼此分開，不強制同框。 AI插畫不得冒充實拍，公開前核對隱私。",
     "productRule": "如有產品，只能合成正式產品原圖，不得AI重畫包裝",
     "approvalRule": "時效性內容須有新鮮外部證據及完整16項 AI 品質檢查；若天氣／重大事件／圖片來源或時效有疑義，交人工核准，未核准不得發布。"
   },

@@ -35,3 +35,18 @@ test('pending image queue never claims mascot or partner image identity has alre
 });
 
 test('contextual clothing is permitted without weakening character identity or publishing gates',()=>{assert.match(config.rules.mascot,/可依情境穿便服/);assert.match(config.rules.mascot,/不強制圍裙或胸章/);assert.match(policy,/缺圍裙或胸章不構成退件/);assert.match(queueSource,/生活情境可穿便服/);assert.equal(identity.requiresOriginalOwnerApprovedMascotReferenceImage,true);assert.equal(config.rules.humanApprovalRequired,true);assert.equal(config.culturalCalendar.events.length,5);assert.equal(config.culturalCalendar.autoPublish,false);assert.equal(config.culturalCalendar.autoSchedule,false);assert.equal(config.culturalCalendar.autoApprove,false);assert.deepEqual(config.culturalCalendar.preparationLeadDays,{topic:30,candidate:14,review:7});});
+
+test('current approved illustration governs contextual wardrobe and optional partners',()=>{
+ const authority=JSON.parse(fs.readFileSync(new URL('../config/mascot-authority-current.json',import.meta.url),'utf8'));
+ const gate=fs.readFileSync(new URL('../assets/js/publishing-review-gate.js',import.meta.url),'utf8');
+ assert.equal(authority.uniformRequired,false);
+ assert.equal(authority.partnersRequiredEveryImage,false);
+ assert.equal(authority.identityRequired,true);
+ assert.equal(authority.referenceAttachmentRequired,true);
+ assert.equal(authority.reference.sha256,identity.expectedMascotSha256);
+ assert.equal(authority.publication.changedImagesReturnToReview,true);
+ assert.equal(authority.publication.autoPublish,false);
+ assert.match(gate,/不強制圍裙或胸章/);
+ assert.match(gate,/不強制同框/);
+ assert.match(policy,/2026-11-30新版單人Q版主圖/);
+});
