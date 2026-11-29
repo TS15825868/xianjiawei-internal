@@ -28,4 +28,5 @@ jobs:
           node --check src/social-publisher.js
           node --check assets/js/publishing-app-v2.js
       - run: node --test tools/test-ordered-post-media.mjs
+      - run: node --test tools/test-carousel-package-import.mjs
       - run: node --test tools/test-metricool-human-review.mjs tools/test-ai-image-fetch.mjs tools/test-original-image-review.mjs tools/test-post-platform-selection.mjs
