@@ -258,3 +258,12 @@ test('quality review index exists on new or existing schema and latest review us
     assert.equal(db.prepare(sql).get('p1').id,'b');
   }finally{db.close()}
 });
+
+
+test('ERP uploaded image sources accept only exact immutable UUID paths',async()=>{
+ const url='https://xianjiawei-internal.tung314069.workers.dev/media/IMG-61b2a6c0-bdb1-4602-9c6d-73273b0cf984';
+ assert.equal(approvedAiImageSource(url),true);
+ for(const bad of [url+'?redirect=1',url+'#part',url+'/extra',url.replace('/media/','/api/'),url.replace('IMG-','VID-'),url.replace('https:','http:'),url.replace('workers.dev','workers.dev.evil.example'),url.replace('https://','https://user@')])assert.equal(approvedAiImageSource(bad),false,bad);
+ const {imageHash}=await import('../src/ai-quality-review.js');const old=globalThis.fetch;
+ try{globalThis.fetch=async()=>new Response('access required',{status:403,headers:{'content-type':'text/html'}});await assert.rejects(()=>imageHash(url),/圖片無法讀取/);const bytes=new TextEncoder().encode('isolated ERP image bytes');globalThis.fetch=async()=>new Response(bytes,{headers:{'content-type':'image/jpeg'}});assert.equal(await imageHash(url),createHash('sha256').update(bytes).digest('hex'));}finally{globalThis.fetch=old;}
+});

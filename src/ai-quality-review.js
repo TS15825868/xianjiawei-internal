@@ -16,6 +16,8 @@ export function approvedAiImageSource(url){
   try{
     const u=new URL(url);
     if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
+    // ERP device uploads use immutable UUID media paths. Keep remote fetch, MIME and hash checks.
+    if(u.hostname==='xianjiawei-internal.tung314069.workers.dev')return !u.search&&!u.hash&&/^\/media\/IMG-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(u.pathname);
     if(u.hostname==='static.metricool.com')return u.pathname.startsWith('/planner/');
     if(u.hostname==='ts15825868.github.io')return u.pathname.startsWith('/xianjiawei/images/');
     if(u.hostname==='raw.githubusercontent.com')return /^\/TS15825868\/(?:xianjiawei|xianjiawei-internal)\/(?:main|[0-9a-f]{40})\//i.test(u.pathname);

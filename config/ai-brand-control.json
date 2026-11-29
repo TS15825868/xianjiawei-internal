@@ -102,8 +102,8 @@
   "mascot": {
     "style": "與使用者最新上傳網站專用小老闆素材相同的精緻Q版",
     "character": "Q版小男孩",
-    "clothing": "米白中式上衣＋深橄欖綠圍裙",
-    "chestMark": "胸前紅色直式「仙加味」印章",
+    "clothing": "品牌工作情境以米白中式上衣＋深橄欖綠圍裙為主；生活、季節、出遊及文化節慶可依情境穿便服，保持正式角色辨識度",
+    "chestMark": "品牌工作情境使用正式紅色直式「仙加味」印章；便服情境不強制胸章，若使用須正確",
     "companions": [
       "小鹿",
       "小烏龜"
@@ -133,7 +133,8 @@
       "LINE導流貼文",
       "龜鹿入門貼文"
     ],
-    "sceneRule": "季節、場景、環境、冷熱、表情、動作與道具必須和文案一致"
+    "sceneRule": "季節、場景、環境、冷熱、表情、動作與道具必須和文案一致",
+    "referencePolicy": "以 config/visual-production-spec.json 最新角色與比例規則為準"
   },
   "reviewDimensions": 16,
   "brandGuardianMode": "blocking-for-publish-after-manual-approval",
@@ -170,5 +171,6 @@
   "publicProductScopeLine": "龜鹿系列與多元日常漢方選擇",
   "manualApprovalRequired": true,
   "automaticApprovalEnabled": false,
-  "aiIpOpsAuthority": "config/ai-ip-ops-authority.json"
+  "aiIpOpsAuthority": "config/ai-ip-ops-authority.json",
+  "culturalCalendarAuthority": "config/visual-production-spec.json#culturalCalendar"
 }
