@@ -225,6 +225,15 @@ const IMAGE_REVIEW_REJECTED=new Set(['needs_review','needs_rework','needs_regene
 async function imageDeliveryHold(env,id){
   return Boolean(await env.DB.prepare("SELECT platform FROM social_publish_deliveries WHERE post_id=? AND (COALESCE(attempt_count,0)>0 OR last_attempt_at IS NOT NULL OR published_at IS NOT NULL OR TRIM(COALESCE(remote_id,''))<>'' OR status IN ('sending','retry','published','manual_required','permanent_failed')) LIMIT 1").bind(id).first());
 }
+function boundVisualReviewMedia(row){
+  if(!row.media_set_json||row.media_set_json==='[]')return [];
+  const items=JSON.parse(row.media_set_json);
+  if(!Array.isArray(items)||items.length<2||items.length>10||items[0].url!==row.image_url||items[0].alt!==row.image_alt||items.some((item,i)=>item.position!==i||!/^https:\/\//.test(item.url)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.bytes)||item.bytes<1||!Number.isSafeInteger(item.width)||item.width<1||!Number.isSafeInteger(item.height)||item.height<1)||new Set(items.map(item=>item.sha256)).size!==items.length||new Set(items.map(item=>item.url)).size!==items.length)throw Error('完整輪播資料異常，請先修正原圖綁定');
+  return items.map(({position,url,sha256,alt,bytes,width,height})=>({position,url,sha256,alt,bytes,width,height}));
+}
+function validCarouselVisualProof(items,proof){
+  return Array.isArray(proof)&&proof.length===items.length&&items.every((item,i)=>proof[i]?.position===i&&proof[i]?.url===item.url&&proof[i]?.sha256===item.sha256&&proof[i]?.checked===true&&clean(proof[i]?.visual_evidence).length>=20&&clean(proof[i]?.visual_evidence).length<=1000);
+}
 async function imageReviewContext(request,env,ctx,id){
   const auth=await authorize(request,env,ctx);if(!auth.ok)return auth;
   const profile=await auth.json();
@@ -232,14 +241,16 @@ async function imageReviewContext(request,env,ctx,id){
   const row=await postRow(env,id);if(!row)return json({error:'找不到貼文'},404);
   const held=row.published_at||!['draft','pending_review','approved'].includes(clean(row.status))||publishedPlatformReceiptHold(row)||await activeExternalSchedule(env,id)||await imageDeliveryHold(env,id);
   if(held)return json({error:'已有發布回執、外部排程或不可變更狀態，禁止覆核'},409);
-  return json({id,image_url:row.image_url,image_alt:row.image_alt,title:row.title,copy:row.copy,expected_fingerprint:await fingerprint(row),expected_updated_at:row.updated_at,required_checks:REQUIRED_CHECKS,auto_publish:false});
+  let media;try{media=boundVisualReviewMedia(row)}catch(error){return json({error:error.message},409)}
+  return json({id,image_url:row.image_url,image_alt:row.image_alt,media_set:media,title:row.title,copy:row.copy,expected_fingerprint:await fingerprint(row),expected_updated_at:row.updated_at,required_checks:REQUIRED_CHECKS,auto_publish:false});
 }
 // Only authenticated, version-bound audit evidence can retire historical path holds.
 async function validOriginalImageReview(env,row,records=null){
   if(clean(row?.image_quality_status)!=='passed')return false;
   const logs=records||((await env.DB.prepare("SELECT actor_email,after_json FROM audit_logs WHERE entity_id=? AND action='圖片原網址重新視覺覆核' ORDER BY rowid DESC LIMIT 1").bind(row.id).all()).results||[]);
   const current=await fingerprint(row);
-  return logs.some(log=>{try{const proof=JSON.parse(log.after_json);return proof.decision==='pass'&&proof.fingerprint===current&&proof.image_url===row.image_url&&proof.reviewed_by===log.actor_email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(log.actor_email)&&clean(proof.visual_evidence).length>=40&&proof.copy_image_match===true&&REQUIRED_CHECKS.every(key=>proof.review_checklist?.[key]===true)}catch{return false}});
+  let media;try{media=boundVisualReviewMedia(row)}catch{return false}
+  return logs.some(log=>{try{const proof=JSON.parse(log.after_json);return proof.decision==='pass'&&proof.fingerprint===current&&proof.image_url===row.image_url&&proof.reviewed_by===log.actor_email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(log.actor_email)&&clean(proof.visual_evidence).length>=40&&proof.copy_image_match===true&&REQUIRED_CHECKS.every(key=>proof.review_checklist?.[key]===true)&&(!media.length||validCarouselVisualProof(media,proof.media_visual_review))}catch{return false}});
 }
 async function reviewExistingImage(request,env,ctx,id){
   const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;
@@ -263,6 +274,13 @@ async function reviewExistingImage(request,env,ctx,id){
   const checklist=checklistFrom(body);
   if(decision==='pass'&&(checklist.missing.length||body.copy_image_match!==true))
     return json({error:'圖片通過須具備16項完整覆核與圖文一致證據',missing:checklist.missing},409);
+  let media;try{media=boundVisualReviewMedia(before)}catch(error){return json({error:error.message},409)}
+  let perImage=[];
+  if(media.length&&decision==='pass'){
+    if(!validCarouselVisualProof(media,body.media_visual_review))return json({error:'完整輪播必須逐張確認目前原圖順序、SHA-256及實際看圖證據，不能只覆核首圖'},409);
+    try{for(const item of media)if(await imageHash(item.url)!==item.sha256)return json({error:'輪播原圖SHA-256與目前版本不符'},409)}catch{return json({error:'輪播原圖無法讀回驗證，保留待審'},409)}
+    perImage=media.map((item,i)=>({position:i,url:item.url,sha256:item.sha256,checked:true,visual_evidence:clean(body.media_visual_review[i].visual_evidence)}));
+  }
   const now=new Date().toISOString(),next=decision==='pass'?'passed':decision==='defer'?'needs_review':'needs_rework';
   // D1 batch executes as one transaction: update, evidence log and gate
   // invalidation must commit together. A stale compare-and-swap logs nothing.
@@ -270,10 +288,10 @@ async function reviewExistingImage(request,env,ctx,id){
   const auditId=`AUD-${crypto.randomUUID()}`;
   const auditBefore=JSON.stringify({image_url:before.image_url,image_quality_status:before.image_quality_status,fingerprint:current});
   const reviewedFingerprint=await fingerprint({...before,image_quality_status:next});
-  const auditAfter=JSON.stringify({image_url:before.image_url,image_quality_status:next,decision,human_review_required:decision==='defer',visual_evidence:evidence,review_checklist:checklist.value,copy_image_match:body.copy_image_match===true,reviewed_at:now,reviewed_by:clean(profile.email),fingerprint:reviewedFingerprint,previous_fingerprint:current,image_width:before.image_width,image_height:before.image_height});
+  const auditAfter=JSON.stringify({image_url:before.image_url,image_quality_status:next,decision,human_review_required:decision==='defer',visual_evidence:evidence,review_checklist:checklist.value,copy_image_match:body.copy_image_match===true,reviewed_at:now,reviewed_by:clean(profile.email),fingerprint:reviewedFingerprint,previous_fingerprint:current,image_width:before.image_width,image_height:before.image_height,...(media.length?{media_visual_review:perImage}:{})});
   const results=await env.DB.batch([
-    env.DB.prepare(`UPDATE social_posts SET image_quality_status=?,image_approved=0,approved_by=NULL,approved_at=NULL,scheduled_at=NULL,status='pending_review',updated_at=? WHERE id=? AND status IN ('draft','pending_review','approved') AND published_at IS NULL AND image_url=? AND COALESCE(image_quality_status,'')=? AND updated_at=? AND title=? AND headline=? AND copy=? AND category=? AND image_alt=? AND image_source=? AND image_width=? AND image_height=? AND NOT EXISTS(SELECT 1 FROM social_metricool_sync WHERE post_id=social_posts.id AND metricool_id IS NOT NULL AND state IN ('scheduled','awaiting_work','queued','blocked_config','awaiting_verification','cancel_required','unknown','published')) AND NOT EXISTS(SELECT 1 FROM social_publish_deliveries WHERE post_id=social_posts.id AND (COALESCE(attempt_count,0)>0 OR last_attempt_at IS NOT NULL OR published_at IS NOT NULL OR TRIM(COALESCE(remote_id,''))<>'' OR status IN ('sending','retry','published','manual_required','permanent_failed')))`)
-      .bind(next,now,id,before.image_url,before.image_quality_status||'',before.updated_at,before.title,before.headline,before.copy,before.category,before.image_alt,before.image_source,before.image_width,before.image_height),
+    env.DB.prepare(`UPDATE social_posts SET image_quality_status=?,image_approved=0,approved_by=NULL,approved_at=NULL,scheduled_at=NULL,status='pending_review',updated_at=? WHERE id=? AND status IN ('draft','pending_review','approved') AND published_at IS NULL AND image_url=? AND COALESCE(image_quality_status,'')=? AND updated_at=? AND title=? AND headline=? AND copy=? AND category=? AND image_alt=? AND image_source=? AND image_width=? AND image_height=? ${media.length?'AND media_set_json=?':''} AND NOT EXISTS(SELECT 1 FROM social_metricool_sync WHERE post_id=social_posts.id AND metricool_id IS NOT NULL AND state IN ('scheduled','awaiting_work','queued','blocked_config','awaiting_verification','cancel_required','unknown','published')) AND NOT EXISTS(SELECT 1 FROM social_publish_deliveries WHERE post_id=social_posts.id AND (COALESCE(attempt_count,0)>0 OR last_attempt_at IS NOT NULL OR published_at IS NOT NULL OR TRIM(COALESCE(remote_id,''))<>'' OR status IN ('sending','retry','published','manual_required','permanent_failed')))`)
+      .bind(next,now,id,before.image_url,before.image_quality_status||'',before.updated_at,before.title,before.headline,before.copy,before.category,before.image_alt,before.image_source,before.image_width,before.image_height,...(media.length?[before.media_set_json]:[])),
     env.DB.prepare('INSERT INTO audit_logs(id,actor_email,action,entity_type,entity_id,before_json,after_json,ip) SELECT ?,?,?,?,?,?,?,? WHERE changes()=1')
       .bind(auditId,clean(profile.email),'圖片原網址重新視覺覆核','貼文',id,auditBefore,auditAfter,request.headers.get('cf-connecting-ip')||''),
     env.DB.prepare('DELETE FROM social_post_review_gates WHERE post_id=? AND EXISTS(SELECT 1 FROM audit_logs WHERE id=?)')
