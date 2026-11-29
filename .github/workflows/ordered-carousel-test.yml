@@ -1,0 +1,31 @@
+name: Ordered carousel regression
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'assets/js/publishing-app-v2.js'
+      - 'tools/test-ordered-post-media.mjs'
+      - '.github/workflows/ordered-carousel-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  carousel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: |
+          node --check src/worker.js
+          node --check src/production-entry.js
+          node --check src/publishing-review-gate-entry.js
+          node --check src/ai-quality-review.js
+          node --check src/metricool-sync.js
+          node --check src/social-publisher.js
+          node --check assets/js/publishing-app-v2.js
+      - run: node --test tools/test-ordered-post-media.mjs
+      - run: node --test tools/test-metricool-human-review.mjs tools/test-ai-image-fetch.mjs tools/test-original-image-review.mjs tools/test-post-platform-selection.mjs
