@@ -33,3 +33,5 @@ test('pending image queue never claims mascot or partner image identity has alre
  "generatedCharacterIdentityReview:'not_yet_verified'"])
   assert.ok(queueSource.includes(value),'Missing candidate safeguard '+value);
 });
+
+test('contextual clothing is permitted without weakening character identity or publishing gates',()=>{assert.match(config.rules.mascot,/可依情境穿便服/);assert.match(config.rules.mascot,/不強制圍裙或胸章/);assert.match(policy,/缺圍裙或胸章不構成退件/);assert.match(queueSource,/生活情境可穿便服/);assert.equal(identity.requiresOriginalOwnerApprovedMascotReferenceImage,true);assert.equal(config.rules.humanApprovalRequired,true);assert.equal(config.culturalCalendar.events.length,5);assert.equal(config.culturalCalendar.autoPublish,false);assert.equal(config.culturalCalendar.autoSchedule,false);assert.equal(config.culturalCalendar.autoApprove,false);assert.deepEqual(config.culturalCalendar.preparationLeadDays,{topic:30,candidate:14,review:7});});
