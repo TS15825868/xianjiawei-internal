@@ -75,12 +75,12 @@ jobs:
         run: |
           set -euo pipefail
           # These workflows only inspect service/product state. The publisher is excluded.
+          # A failing monitor must not suppress the two independent checks.
+          failed=0
           for route in xjw-line-health-a7f8c2 xjw-ai-geo-9c3f75 xjw-system-health-d4b6e1; do
             echo "Checking read-only monitor: $route"
             # One GET per workflow: readiness plus at most 180s for three
             # monitors fits the eleven-minute job budget. No blind retry.
-          # A failing monitor must not suppress the two independent checks.
-          failed=0
             if curl -fsS --retry 0 --connect-timeout 15 --max-time 60 "https://xianjiawei-n8n-longterm.onrender.com/webhook/$route" -o /tmp/n8n-trigger.json && node -e "const x=JSON.parse(require('fs').readFileSync('/tmp/n8n-trigger.json','utf8'));if(x.ok!==true)throw Error('n8n monitor did not return a completed successful result')"; then
               echo "PASS completed read-only monitor: $route"
             else
