@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      # Current authority changes must be included in the validated production revision.
+      - 'config/social-profile-authority-current.json'
+      - 'config/ecosystem-authority-v20260910.json'
+      - 'config/social-publishing-policy.json'
+      - 'data/current-sales-authority.json'
       - 'edge/business-inquir*.mjs'
       - '.github/workflows/deploy-cloudflare-publishing.yml'
       # The receipt-only backup is a separate Worker, not part of ERP deployment.

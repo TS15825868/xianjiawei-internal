@@ -6,6 +6,7 @@ const HERE=path.dirname(fileURLToPath(import.meta.url));
 const ROOT=path.resolve(HERE,'..');
 const SNAPSHOT_PATH=path.join(ROOT,'src/product-master-snapshot.js');
 const CLIENT_PATH=path.join(ROOT,'assets/js/current-public-product-master.js');
+const EVIDENCE_IDS_PATH=path.join(ROOT,'src/current-public-product-ids.cjs');
 const MASTER_URL=process.env.PRODUCT_MASTER_URL||'https://raw.githubusercontent.com/TS15825868/xianjiawei/main/public-product-master.json';
 const EXPECTED_IDS=['guilu-gao','guilu-drink-30','guilu-drink-180','luerong-fen'];
 
@@ -58,6 +59,10 @@ function renderClient(master){
   return `// Generated from current public-product-master.json; never removes ERP internal records.\nwindow.XJW_CURRENT_PUBLIC_PRODUCTS=Object.freeze(${JSON.stringify(products)}.map(product=>Object.freeze(product)));\n`;
 }
 
+function renderEvidenceIds(master){
+  return '// Generated from current public-product-master.json; do not hand-edit.\nmodule.exports=Object.freeze('+JSON.stringify(master.products.map(p=>p.id))+');\n';
+}
+
 async function assertSnapshot(master){
   const moduleUrl=`${pathToFileURL(SNAPSHOT_PATH).href}?v=${Date.now()}`;
   const snapshot=await import(moduleUrl);
@@ -76,6 +81,7 @@ async function assertSnapshot(master){
   const expected=master.products.map(selected);
   if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error('ERP 產品守門快照與目前公開產品母資料不同步；請執行 npm run sync:product-master');
   if(!fs.existsSync(CLIENT_PATH)||fs.readFileSync(CLIENT_PATH,'utf8')!==renderClient(master))throw new Error('ERP前端公開產品清單尚未跟最新母資料同步');
+  if(!fs.existsSync(EVIDENCE_IDS_PATH)||fs.readFileSync(EVIDENCE_IDS_PATH,'utf8')!==renderEvidenceIds(master))throw new Error('AI產品圖片審核清單尚未跟最新公開母資料同步');
 }
 
 async function main(){
@@ -83,6 +89,7 @@ async function main(){
   if(process.argv.includes('--write')){
     fs.writeFileSync(SNAPSHOT_PATH,render(master),'utf8');
     fs.writeFileSync(CLIENT_PATH,renderClient(master),'utf8');
+    fs.writeFileSync(EVIDENCE_IDS_PATH,renderEvidenceIds(master),'utf8');
     console.log(`SYNCED ERP public product snapshot <- ${master.version}`);
     return;
   }
