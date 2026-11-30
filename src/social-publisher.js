@@ -475,7 +475,7 @@ export async function publishPostById(env,postId,now=new Date()){
   return publishOne(env,post,now);
 }
 export async function publishDuePosts(env,now=new Date()){
-  const rows=await env.DB.prepare("SELECT * FROM social_posts WHERE status='scheduled' AND scheduled_at IS NOT NULL AND datetime(scheduled_at)<=datetime(?) ORDER BY datetime(scheduled_at) ASC LIMIT 20").bind(now.toISOString()).all();
+  const rows=await env.DB.prepare("SELECT * FROM social_posts WHERE status='scheduled' AND scheduled_at IS NOT NULL AND datetime(scheduled_at)<=datetime(?) AND NOT EXISTS(SELECT 1 FROM social_metricool_sync WHERE post_id=social_posts.id) ORDER BY datetime(scheduled_at) ASC,id ASC LIMIT 20").bind(now.toISOString()).all();
   const results=[];
   for(const post of rows.results||[]){
     try{const owned=await env.DB.prepare('SELECT post_id FROM social_metricool_sync WHERE post_id=?').bind(post.id).first();if(owned){results.push({id:post.id,external_scheduler:'Metricool',skipped:true});continue;}}catch(error){if(!/no such table/.test(String(error)))throw error}

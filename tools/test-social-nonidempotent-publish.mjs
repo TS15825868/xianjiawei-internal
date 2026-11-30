@@ -272,3 +272,26 @@ test('Threads video stays held even when a Metricool webhook is configured',asyn
  assert.notEqual(report.status,'published');
  assert.ok(db.state.writes.some(({binds})=>binds.some(value=>String(value).includes('Metricool API 媒體欄位'))));
 });
+
+// Execute actual due selection in isolated SQLite; never contact real platforms.
+test('Metricool-owned due rows cannot exhaust native scheduler batch',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec("CREATE TABLE social_posts(id TEXT PRIMARY KEY,status TEXT,scheduled_at TEXT,media_set_json TEXT); CREATE TABLE social_metricool_sync(post_id TEXT PRIMARY KEY);");
+ for(let i=0;i<25;i++){
+  const id='external-'+String(i).padStart(2,'0');
+  sqlite.prepare("INSERT INTO social_posts VALUES(?,'scheduled','2026-10-26T00:00:00Z','[]')").run(id);
+  sqlite.prepare("INSERT INTO social_metricool_sync VALUES(?)").run(id);
+ }
+ sqlite.prepare("INSERT INTO social_posts VALUES('native','scheduled','2026-10-26T00:01:00Z','[{}]')").run();
+ sqlite.prepare("INSERT INTO social_posts VALUES('future','scheduled','2026-10-26T01:00:00Z','[]')").run();
+ const DB={prepare(sql){return{bind(...args){return {all:async()=>({results:sqlite.prepare(sql).all(...args)}),first:async()=>sqlite.prepare(sql).get(...args)||null}}}}};
+ const saved=globalThis.fetch;globalThis.fetch=async()=>assert.fail('No external send in isolated test');
+ try{
+  const result=await publishDuePosts({DB},new Date('2026-10-26T00:02:00Z'));
+  assert.equal(result.due_count,1);
+  assert.equal(result.results[0].id,'native');
+  assert.equal(result.results[0].reason,'carousel_requires_verified_route');
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM social_metricool_sync').get().n,25);
+ }finally{globalThis.fetch=saved;sqlite.close()}
+});
