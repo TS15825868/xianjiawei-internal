@@ -1,0 +1,52 @@
+{
+  "schema": "xjw-current-image-evidence-delta-v1",
+  "date_taipei": "2026-11-30",
+  "source_main": "88c07f023ad121a4597ff8be61639d5c082f1395",
+  "coverage": {
+    "candidate_count": 46,
+    "current_post_url_matches_review_url_and_evidence_hash_fields": 46,
+    "current_image_reference_matches_nov22_receipt": 45,
+    "other_checks_recorded_pass": 46,
+    "prior_gap_notes_matching_latest_review_fields": 41,
+    "prior_gap_notes_matching_current_draft_fingerprint": false,
+    "limitations": "These are database evidence fields, not independent SHA256 or full current fingerprint verification of all 46. The draft has an explicit regeneration audit and old authorization does not carry forward."
+  },
+  "records": [
+    {
+      "post_id": "XJW-CONV-chat-small-things-work",
+      "status": "draft",
+      "updated_at": "2026-11-29T01:10:22.195Z",
+      "review_id": "AI-DEFER-2e03f7906a035230807236cdb44b0d52090939af6796f0ea6eea9be1a27d3feb",
+      "review_fingerprint": "b93fb6370c87271e9b4bff63464fde59633dab7b09c74952c37c464d8a0e1d45",
+      "review_image_sha256": "7fa4563e0290a539e321f72fce5189463b44d6cd6359b93b253d1d3898904a99",
+      "image_url": "https://raw.githubusercontent.com/TS15825868/xianjiawei-internal/main/assets/post-images/2026-10-09/quality-upgrade/XJW-CONV-chat-small-things-work-scene-v2.jpg",
+      "github_blob": "3e46d8e8dd9ea962c7d4b168c248eb7369171156",
+      "actual_image_visual_inspection": "GitHub actual image shows wiping wooden desk, pencil holder, deer beside papers, turtle at basket, recognizable shopkeeper and red brand patch; matches visual portion of current copy. No product visible. Keep draft because user-triggered regeneration revoked prior approval.",
+      "current_fingerprint": "9d8309c5d4d0e819485022e89c00c9fb51e9b8ff4ded3f1cc1afc12399c1f90a",
+      "release_allowed": false
+    },
+    {
+      "post_id": "XJW-CONV-chat-luerong-intro",
+      "status": "pending_review",
+      "updated_at": "2026-11-24T16:10:16.379Z",
+      "review_id": "AI-DEFER-20261125-luerong-v3-quality-b6864d51c4d8bdca",
+      "review_fingerprint": "b6864d51c4d8bdca8df7c25964afa0900c989ea19631693244ea4c1b702748b7",
+      "review_image_sha256": "be5daf6f7f96fcb4aafdd7c8d91fe11f9e72d32b2df6db9bb98369917e3d5716",
+      "image_url": "https://raw.githubusercontent.com/TS15825868/xianjiawei-internal/318994bc6f608376ab477d54980a17361ea0542d/assets/post-images/2026-11-25/formal-production/XJW-CONV-chat-luerong-intro-label-v3.jpg",
+      "github_blob": "a227a48babb0a399cdecded591fe99a36b0e5564",
+      "actual_image_visual_inspection": "GitHub pinned original visibly shows 鹿茸粉 in white-lidded jar with deer label, brand mascot, ruler and companions; product fine-print and pixel preservation not independently certified this turn.",
+      "current_fingerprint": "b6864d51c4d8bdca8df7c25964afa0900c989ea19631693244ea4c1b702748b7",
+      "release_allowed": false
+    }
+  ],
+  "unmatched_gap_note_ids": [
+    "XJW-CAND-20270105",
+    "XJW-CONV-chat-glass-vs-pouch-storage",
+    "XJW-CONV-chat-no-standard-answer",
+    "XJW-CONV-chat-traditional-image",
+    "XJW-CONV-year-end-small-win"
+  ],
+  "no_approval": true,
+  "no_scheduling": true,
+  "no_publication": true
+}
