@@ -1,5 +1,5 @@
 import { aiApprovedChannels } from './ai-quality-review.js';
-import { serveMedia } from './media-upload.js';
+import { serveStoredMedia } from './media-upload.js';
 import { matchesBoundMediaSet, resolveOriginalMediaSet } from './post-media-set.js';
 
 const postId = 'XJW-bd571f9e-7cef-46c5-971c-2cdb3b63d2e8';
@@ -25,7 +25,7 @@ async function currentEvidence(env, row, fp, checks) {
   if (media?.length !== 4 || media[0].sha256 !== review.image_sha256) throw Error('目前四圖版本不符');
   const original = await resolveOriginalMediaSet(env, media, new URL(row.image_url).origin);
   if (!matchesBoundMediaSet(row, original) ||
-      !(await Promise.all(original.map(async item => (await serveMedia(null, env, item.id)).ok))).every(Boolean)) {
+      !(await Promise.all(original.map(async item => (await serveStoredMedia(env, item.id)).ok))).every(Boolean)) {
     throw Error('原始四圖內容或順序無法驗證');
   }
   return review;

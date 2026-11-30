@@ -225,6 +225,10 @@ export async function uploadMedia(request,env,profile){
 
 export async function serveMedia(request,env,id){
   await ensureMediaSchema(env);
+  return serveStoredMedia(env,id);
+}
+
+export async function serveStoredMedia(env,id){
   const row=await env.DB.prepare('SELECT mime_type,data_base64,bytes FROM media_assets WHERE id=? LIMIT 1').bind(id).first();
   if(!row) return new Response('Not Found',{status:404,headers:{'cache-control':'no-store'}});
   let bytes;
