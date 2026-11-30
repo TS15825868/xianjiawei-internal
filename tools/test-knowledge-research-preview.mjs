@@ -57,7 +57,7 @@ test('research brief provenance remains traceable and non-publishing',()=>{
   const record=JSON.parse(fs.readFileSync(url,'utf8'));
   assert.equal(record.releaseAllowed,false);
   assert.ok(record.topicIds.includes(topic.id));
-  assert.match(record.checkedDate,/^20\\d{2}-\\d{2}-\\d{2}$/);
+  assert.match(record.checkedDate,/^20\d{2}-\d{2}-\d{2}$/);
   assert.ok(Array.isArray(b.sourceIds)&&b.sourceIds.length>0);
   assert.equal(new Set(record.sources.map(s=>s.id)).size,record.sources.length);
   for(const id of b.sourceIds){
