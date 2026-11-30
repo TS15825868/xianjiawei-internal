@@ -1,0 +1,85 @@
+{
+  "schema": "xjw-current-caption-delta-and-editorial-review-v1",
+  "date_taipei": "2026-11-30",
+  "source_main": "8f5f5257d01522fc38e77468be64344aa5cf89a3",
+  "scope": {
+    "candidate_source": "D1 production social_posts, draft and pending_review, sorted by id; three bounded pages",
+    "page_counts": [
+      16,
+      16,
+      14
+    ],
+    "unique_candidate_count": 46,
+    "missing_candidate_captions": 0,
+    "published_source": "Metricool official brand 6889683, FB/IG/Threads posts connectors",
+    "history_window_start": "2026-11-24T00:00:00+08:00",
+    "history_window_end": "2026-11-30T23:59:59+08:00",
+    "prior_receipt": "ops/receipts/20261124-new-published-history-delta-offline-screen.json"
+  },
+  "method": "NFKC normalization, remove punctuation/symbols/whitespace; Unicode character trigram Jaccard; threshold 0.15 for published candidate screening, not semantic or visual approval; threshold 0.30 for pending pair triage.",
+  "counts": {
+    "facebook_rows": 1,
+    "instagram_rows": 1,
+    "threads_rows": 2,
+    "caption_rows": 4,
+    "comparisons": 184,
+    "exact_matches": 0,
+    "published_pairs_at_or_above_015": 0,
+    "pending_pairs_at_or_above_030": 0
+  },
+  "records": [
+    {
+      "platform": "facebook",
+      "id": "411869648852531_1557081389775411",
+      "best_candidate": "XJW-CONV-chat-small-things-work",
+      "score": 0.03146853146853147
+    },
+    {
+      "platform": "instagram",
+      "id": "4040864397082104003_78424002938",
+      "best_candidate": "XJW-CONV-chat-small-things-work",
+      "score": 0.03146853146853147
+    },
+    {
+      "platform": "threads",
+      "id": "18131162551896385",
+      "best_candidate": "XJW-CONV-new-year-slow-start",
+      "score": 0.02909090909090909
+    },
+    {
+      "platform": "threads",
+      "id": "18374812648244354",
+      "best_candidate": "XJW-CONV-chat-small-things-work",
+      "score": 0.03146853146853147
+    }
+  ],
+  "editorial_review": [
+    {
+      "id": "XJW-CONV-chat-family-old-object",
+      "updated_at": "2026-11-13 05:04:34",
+      "reference": "XJW-CONV-brand-third-generation-note",
+      "reference_status": "archived",
+      "reference_updated_at": "2026-10-31 04:18:07",
+      "finding": "現稿介紹石磨等傳統飲食器具；封存參考稿談價格、原料與工藝堅持。核心敘事及讀者目的不同，非舊稿換句話重發。舊圖比對結論不得直接套用到現版，須依目前圖片確認石磨場景。",
+      "decision": "DISTINCT_EDITORIAL_ANGLE_FOR_RETRIEVED_PAIR_ONLY"
+    },
+    {
+      "id": "XJW-CONV-chat-photo-size",
+      "updated_at": "2026-11-13 05:05:10",
+      "reference": [
+        "FB:411869648852531_1446376627512555",
+        "IG:3957491164539558820_78424002938"
+      ],
+      "source": "ops/receipts/20261112-owner-gap-current-copy-screen.json",
+      "finding": "現稿為窗邊實物拍攝及包裝外觀紀錄；8/6舊文摘為試喝申請條件與飲用選擇。兩者共同提及30cc產品，但主題、動作、目的不同；基於已取回文字判斷，不能證明歷史圖片或所有舊文完整去重。",
+      "decision": "DISTINCT_EDITORIAL_ANGLE_FOR_RETRIEVED_TEXT_ONLY"
+    }
+  ],
+  "limitations": [
+    "舊歷史媒體15項缺件及可能未取得輪播子圖仍保留。",
+    "現版圖片未重新逐張視覺比對；不得將文字相似度結果當作圖像或完整語意去重PASS。",
+    "本次未更新D1品質決策、核准、排程或發布，未解除發布安全限制。",
+    "FB、IG未回傳北萬華暗訪，不能推定未發布，維持防重送。"
+  ],
+  "release_allowed": false
+}
