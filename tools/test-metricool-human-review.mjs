@@ -187,3 +187,27 @@ console.log('PASS: preserve external UUIDs on transient failure; due results rec
  const held=await enqueueMetricool({DB:db},row,{gateState:async()=>({ok:true}),fingerprint:async()=> 'fp'},new Date('2026-11-01T00:00:00Z'));
  assert.equal(held.ok,false);assert.match(held.error,/封存/);assert.equal(writes,0);
 }
+
+// Actual SQLite verifies that a concurrent external reconciliation cannot
+// be overwritten by a stale enqueue, even if the older gate was valid.
+{
+ const {DatabaseSync}=await import('node:sqlite');
+ const db=new DatabaseSync(':memory:');
+ const initial={state:'pending_review',uuid:'kept-uuid',metricool_id:42,content_fingerprint:'fp',publication_at:'2026-12-04T10:00:00+08:00',updated_at:'2026-11-30 00:00:00'};
+ const candidate={...row,id:'cas-test',proposed_scheduled_at:initial.publication_at};
+ const instant=new Date('2026-11-30T00:00:00Z');
+ db.exec("CREATE TABLE social_metricool_sync(post_id TEXT PRIMARY KEY,uuid TEXT UNIQUE,metricool_id INTEGER,publication_at TEXT,content_fingerprint TEXT NOT NULL,state TEXT NOT NULL,attempts INTEGER DEFAULT 0,last_error TEXT DEFAULT '',updated_at TEXT DEFAULT CURRENT_TIMESTAMP,lease_until TEXT)");
+ const restore=()=>{db.exec("DELETE FROM social_metricool_sync");db.prepare("INSERT INTO social_metricool_sync(post_id,uuid,metricool_id,publication_at,content_fingerprint,state,updated_at) VALUES(?,?,?,?,?,?,?)").run(candidate.id,initial.uuid,initial.metricool_id,initial.publication_at,initial.content_fingerprint,initial.state,initial.updated_at)};
+ let race='none';
+ const DB={prepare(sql){return{bind(...args){return{first:async()=>db.prepare(sql).get(...args),all:async()=>({results:[]}),run:async()=>{
+   if(race==='published')db.prepare("UPDATE social_metricool_sync SET state='published' WHERE post_id=?").run(candidate.id);
+   if(race==='lease')db.prepare("UPDATE social_metricool_sync SET lease_until='2026-12-01T00:00:00Z' WHERE post_id=?").run(candidate.id);
+   const r=db.prepare(sql).run(...args);return{meta:{changes:r.changes}};
+ }}},run:async()=>({meta:{changes:0}})}}};
+ const checks={gateState:async()=>({ok:true,reviewer_type:'HUMAN'}),fingerprint:async()=> 'fp'};
+ try{
+  restore();race='published';const held=await enqueueMetricool({DB},candidate,checks,instant);assert.equal(held.code,'mapping_changed_or_leased');assert.equal(db.prepare("SELECT state FROM social_metricool_sync").get().state,'published');
+  restore();race='lease';assert.equal((await enqueueMetricool({DB},candidate,checks,instant)).ok,false);
+  restore();race='none';assert.equal((await enqueueMetricool({DB},candidate,checks,instant)).ok,true);assert.equal(db.prepare("SELECT uuid FROM social_metricool_sync").get().uuid,'kept-uuid');
+ }finally{db.close()}
+}

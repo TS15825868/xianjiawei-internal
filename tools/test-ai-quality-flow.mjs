@@ -43,7 +43,7 @@ test('existing single-image gap receipts may be reused only for the exact versio
  const hash=async()=>{hashCalls++;return sha};
  assert.equal((await readBoundSingleOwnerGap(env,single,fp,hash)).id,receipt.id);
  assert.equal((await readBoundSingleOwnerGap(env,{...single,status:'scheduled'},fp,hash,receipt.id)).auto_publish,false);
- for(const candidate of [{...single,status:'draft'},{...single,image_quality_status:'needs_review'},{...single,media_set_json:'[{},{}]'},{...single,video_url:'https://example.com/a.mp4'},{...single,platforms_json:'["line"]'},{...single,published_at:'2026-11-30'}])assert.equal(await readBoundSingleOwnerGap(env,candidate,fp,hash),null);
+ for(const candidate of [{...single,status:'draft'},{...single,image_quality_status:'needs_review'},{...single,media_set_json:'[{},{}]'},{...single,video_url:'https://example.com/a.mp4'},{...single,media_url:'https://example.com/a.mp4?download=1'},{...single,platforms_json:'["line"]'},{...single,published_at:'2026-11-30'}])assert.equal(await readBoundSingleOwnerGap(env,candidate,fp,hash),null);
  assert.equal(await readBoundSingleOwnerGap(env,single,'b'.repeat(64),hash),null);
  assert.equal(await readBoundSingleOwnerGap(env,single,fp,hash,'unrelated'),null);
  notes=[{...receipt,after_json:JSON.stringify({...grant,authorization_ref:'unrecognized'})}];

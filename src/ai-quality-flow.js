@@ -27,7 +27,7 @@ export function classifyAiQualityFlow(row,review,notes,fp,auditOk){
 export async function readBoundSingleOwnerGap(env,row,fp,imageHash,receiptId=null){
  if(!row?.id||!['pending_review','approved','scheduled'].includes(row.status)||row.published_at||row.image_quality_status!=='clear'||!row.image_url||typeof imageHash!=='function')return null;
  if(row.media_set_json&&row.media_set_json!=='[]')return null;
- if(row.video_url||/^(video|reel|reels|short_video)$/i.test(row.media_type||'')||/\\.(mp4|mov|m4v|webm)(?:$|[?#])/i.test(row.media_url||row.image_url))return null;
+ if(row.video_url||/^(video|reel|reels|short_video)$/i.test(row.media_type||'')||/\.(mp4|mov|m4v|webm)(?:$|[?#])/i.test(row.media_url||row.image_url))return null;
  let channels;try{channels=JSON.parse(row.platforms_json||'[]').map(x=>String(x).toLowerCase())}catch{return null}
  if(!channels.length||new Set(channels).size!==channels.length||channels.some(x=>!['facebook','instagram','threads'].includes(x)))return null;
  const review=await env.DB.prepare('SELECT * FROM social_post_quality_reviews WHERE post_id=? ORDER BY reviewed_at DESC,created_at DESC,id DESC LIMIT 1').bind(row.id).first();

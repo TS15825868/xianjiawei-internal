@@ -208,7 +208,10 @@ export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new D
   if(!capacity.ok)return{ok:false,code:capacity.reason,error:'Metricool 免費額度已滿或本地排程狀態無法確認；必須先由Work核對正式計數器與既有UUID',quota:capacity};
   if(!immediate&&Date.parse(preferred)>now.getTime()&&capacity.slotConflict)
     return{ok:false,code:'local_schedule_collision',error:'同一天已有排程；請先核對Metricool現有UUID與安排，避免一日多篇',quota:capacity};
-  await env.DB.prepare(`INSERT INTO social_metricool_sync(post_id,uuid,publication_at,content_fingerprint,state) VALUES(?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET publication_at=excluded.publication_at,content_fingerprint=excluded.content_fingerprint,state=excluded.state,attempts=0,last_error='',updated_at=datetime('now')`).bind(row.id,link?.uuid||crypto.randomUUID(),at,fp,'awaiting_work').run();
+  // A second click or connector reconciliation may change the mapping after
+  // the read above. Never overwrite a newly acquired UUID, lease or receipt.
+  const changed=await env.DB.prepare(`INSERT INTO social_metricool_sync(post_id,uuid,publication_at,content_fingerprint,state) VALUES(?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET publication_at=excluded.publication_at,content_fingerprint=excluded.content_fingerprint,state=excluded.state,attempts=0,last_error='',updated_at=datetime('now') WHERE ?=1 AND social_metricool_sync.state IS ? AND social_metricool_sync.uuid IS ? AND social_metricool_sync.metricool_id IS ? AND social_metricool_sync.content_fingerprint IS ? AND social_metricool_sync.publication_at IS ? AND social_metricool_sync.updated_at IS ? AND social_metricool_sync.state IN ('pending_review','blocked_context','awaiting_work','queued','blocked_config','expired') AND (social_metricool_sync.lease_until IS NULL OR datetime(social_metricool_sync.lease_until)<=datetime(?))`).bind(row.id,link?.uuid||crypto.randomUUID(),at,fp,'awaiting_work',link?1:0,link?.state??null,link?.uuid??null,link?.metricool_id??null,link?.content_fingerprint??null,link?.publication_at??null,link?.updated_at??null,now.toISOString()).run();
+  if(Number(changed?.meta?.changes)!==1)return{ok:false,code:'mapping_changed_or_leased',error:'排程對應已變更或正在處理；請重新讀取原UUID及回執，不得重建',externalScheduled:false};
   return{ok:true,queued:true,state:'awaiting_work',scheduledAt:at,externalScheduled:false,message:'已完成有效核准並加入待Work排程；尚未送入Metricool，不代表已正式排程。'};
 }
 export async function syncMetricool(env,checks,now=new Date()){
@@ -216,7 +219,11 @@ export async function syncMetricool(env,checks,now=new Date()){
   const initialized=await env.DB.prepare("SELECT setting_value FROM social_metricool_control WHERE setting_key='initialized'").first();
   if(initialized?.setting_value!=='20261013-eight-recovery')return{ok:false,blocked:'METRICOOL_EXISTING_UUID_BOOTSTRAP_REQUIRED'};
   const approved=await env.DB.prepare("SELECT p.* FROM social_posts p LEFT JOIN social_metricool_sync m ON p.id=m.post_id WHERE p.status='approved' AND (m.post_id IS NULL OR m.state IN ('pending_review','blocked_context')) ORDER BY p.approved_at LIMIT 20").all();
-  for(const row of approved.results||[]){if((await checks.gateState(env,row)).ok)await enqueueMetricool(env,row,checks,now)}
+  const approvedErrors=[];
+  for(const row of approved.results||[]){
+    try{const gate=await checks.gateState(env,row);if(!gate.ok){approvedErrors.push({id:row.id,reason:gate.reason||'approval_not_current'});continue}const queued=await enqueueMetricool(env,row,checks,now);if(!queued.ok)approvedErrors.push({id:row.id,reason:queued.code||queued.error||'enqueue_blocked'});}
+    catch(error){approvedErrors.push({id:row.id,reason:'temporary_approval_or_queue_error'});console.warn('Metricool 單篇核准或佇列暫時無法核對；繼續其他貼文',row.id);}
+  }
   const result=await env.DB.prepare("SELECT * FROM social_metricool_sync WHERE state IN ('awaiting_work','queued','blocked_config','scheduled','expired') ORDER BY publication_at LIMIT 100").all();
   for(const link of result.results||[]){
     let state=link.state,error='';
@@ -245,7 +252,7 @@ export async function syncMetricool(env,checks,now=new Date()){
     else if(['queued','blocked_config'].includes(state))state='awaiting_work';
     if(state!==link.state)await env.DB.prepare("UPDATE social_metricool_sync SET state=?,last_error=?,lease_until=NULL,updated_at=datetime('now') WHERE post_id=? AND state=?").bind(state,error,link.post_id,link.state).run();
   }
-  return{ok:true,mode:'free_work_handoff',externalRequests:0,checked:(result.results||[]).length};
+  return{ok:true,mode:'free_work_handoff',externalRequests:0,checked:(result.results||[]).length,approvedErrors};
 }
 export async function metricoolImmediate(env,row,checks){
   if(!['approved','scheduled'].includes(row?.status))return{ok:false,error:'已發布、未核准或異常的貼文不可重複立即發布'};
