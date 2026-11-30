@@ -1,6 +1,8 @@
 # 仙加味 n8n 長期版自動化
 
-更新：2026-10-24（保留 2026-09～10 的建置歷程）
+更新：2026-11-30（保留 2026-09～10 的建置歷程）
+
+> 最新正式狀態（優先於下方歷史記錄）：Render 2026-11-27 部署 `dc806dbef52584b084c62b9bb3133030d164bfaa`／`dep-dc4okm15efls73a5bn8g` 為 live；11/27 Run 46011248481 三條唯讀監控成功。11/30 Run 46383183927 主監控 readiness 四次失敗，獨立備援成功；Render 08:41:39 UTC 才完成最後一條 workflow 啟動。已確認冷啟動約296秒，未確認當次外部 HTTP 或三條 webhook 成功。每日一次主監控、每小時獨立備援；保留四次探測，調整等待間隔110秒。發布及對客發送仍停用。
 
 ## 原則
 
@@ -22,8 +24,8 @@ n8n 作為仙加味的旁路自動化與協調層，不取代目前正式運作�
 - Runtime：Node
 - n8n：2.35.7
 - 程式來源：`xianjiawei-internal/main/n8n-runtime/`
-- 線上版本：Render 仍為 `fb77b8c1`（2026-10-20）；近期新建置受免費 pipeline minutes 額度限制，不能宣稱新版已部署。
-- 最新 main 啟動入口：`n8n-runtime/start-low-memory.sh`，單工作流程並行上限 1、JS Runner 預設堆積上限 128 MB、n8n 主 Node.js `NODE_OPTIONS=--max-old-space-size=256`、Runner 授權等待預設 480 秒（只有未另設變數時生效）。以上皆**尚未生效於舊版 Render 線上版本**，並非整機 RSS 或 OOM 已修復的證據。
+- 線上版本：Render `dc806dbef52584b084c62b9bb3133030d164bfaa`（2026-11-27），11/30 已讀回 live。後續 GitHub 更新不等於 Render 已部署。
+- 最新 main 啟動入口：`n8n-runtime/start-low-memory.sh`，單工作流程並行上限 1、JS Runner 預設堆積上限 128 MB、n8n 主 Node.js `NODE_OPTIONS=--max-old-space-size=256`、Runner 授權等待預設 480 秒（只有未另設變數時生效）。實際環境變數是否覆寫仍須核對；並非整機 RSS 或 OOM 已修復的證據。
 - 正式啟動不會重新匯入 workflow。
 - 長期 PostgreSQL：Supabase 專案 `xianjiawei`
 - Workflow JSON 可重建來源：GitHub `docs/n8n/`

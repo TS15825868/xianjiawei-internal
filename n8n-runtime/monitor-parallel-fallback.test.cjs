@@ -45,10 +45,10 @@ test('independent success cannot silently replace the real monitor failure',()=>
 
 test('broken Render readiness is bounded and never masks primary failure',()=>{
  const primary=parts[0];
- assert.match(primary,/timeout-minutes: 9/);
+ assert.match(primary,/timeout-minutes: 11/);
  assert.match(primary,/for attempt in 1 2 3 4; do/);
  assert.match(primary,/--connect-timeout 7 --max-time 20/);
- assert.match(primary,/if \[ "\$attempt" -lt 4 \]; then sleep 60; fi/);
+ assert.match(primary,/if \[ "\$attempt" -lt 4 \]; then sleep 110; fi/);
  assert.doesNotMatch(primary,/for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14/);
  assert.match(primary,/n8n readiness unavailable; no monitor webhooks were invoked/);
  assert.match(primary,/exit 1/);
@@ -79,16 +79,16 @@ test('manual run stays independent by default and requires explicit n8n opt-in',
 });
 
 
-test('bounded readiness covers the observed 149s cold start within the existing job budget',()=>{
+test('bounded readiness covers the observed 296s cold start within the existing job budget',()=>{
  const primary=parts[0];
- const attempts=4,probeSeconds=20,gapSeconds=60,workflowRequests=3,workflowSeconds=60;
+ const attempts=4,probeSeconds=20,gapSeconds=110,workflowRequests=3,workflowSeconds=60;
  assert.match(primary,/for attempt in 1 2 3 4; do/);
  assert.ok(primary.includes('--retry 0 --connect-timeout 7 --max-time 20'));
- assert.ok(primary.includes('then sleep 60; fi'));
+ assert.ok(primary.includes('then sleep 110; fi'));
  assert.ok(primary.includes('--retry 0 --connect-timeout 15 --max-time 60'));
- assert.equal(attempts*probeSeconds+(attempts-1)*gapSeconds,260);
- assert.ok((attempts-1)*gapSeconds>149);
- assert.ok(attempts*probeSeconds+(attempts-1)*gapSeconds+workflowRequests*workflowSeconds<9*60);
+ assert.equal(attempts*probeSeconds+(attempts-1)*gapSeconds,410);
+ assert.ok((attempts-1)*gapSeconds>296);
+ assert.ok(attempts*probeSeconds+(attempts-1)*gapSeconds+workflowRequests*workflowSeconds<11*60);
  assert.ok(!primary.includes('--retry 2'));
  assert.ok(primary.includes("    if: (github.event_name == 'schedule' && github.event.schedule == '23 0 * * *') || (github.event_name == 'workflow_dispatch' && inputs.probe_n8n == true)"));
  assert.ok(parts[1].includes('n8n-runtime/monitor-parallel-fallback.test.cjs'));
@@ -105,4 +105,19 @@ test('daily primary and remaining 23 hourly backup slots are disjoint and preser
  assert.ok(primary.includes("    if: (github.event_name == 'schedule' && github.event.schedule == '23 0 * * *') || (github.event_name == 'workflow_dispatch' && inputs.probe_n8n == true)"));
  assert.doesNotMatch(backup,/^\s{4}needs:/m);
  assert.doesNotMatch(backup,/^\s{4}if:/m);
+});
+
+// Execute the exact checked-in monitor shell fragment with isolated command
+// stubs. No real HTTP requests or n8n execution are performed in tests.
+test('a failed first webhook does not suppress independent monitors; final job fails',()=>{
+ const {spawnSync}=require('node:child_process');
+ const step=parts[0].split('      - name: 觸發三條正式唯讀監控')[1];
+ const body=step.split('        run: |\n')[1].split('\n  # Independent')[0].split('\n').map(x=>x.startsWith('          ')?x.slice(10):x).join('\n');
+ const stubs='curl() { case "$*" in *xjw-line-health-a7f8c2*) return 22;; *) return 0;; esac; }\nnode() { return 0; }\n';
+ const result=spawnSync('bash',['-c',stubs+body],{encoding:'utf8',timeout:3000});
+ assert.equal(result.status,1,result.stderr);
+ assert.match(result.stdout,/Read-only monitor failed: xjw-line-health-a7f8c2/);
+ assert.match(result.stdout,/PASS completed read-only monitor: xjw-ai-geo-9c3f75/);
+ assert.match(result.stdout,/PASS completed read-only monitor: xjw-system-health-d4b6e1/);
+ assert.doesNotMatch(result.stdout,/All three read-only monitors completed successfully/);
 });

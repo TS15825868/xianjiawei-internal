@@ -35,7 +35,7 @@ jobs:
   monitor:
     if: (github.event_name == 'schedule' && github.event.schedule == '23 0 * * *') || (github.event_name == 'workflow_dispatch' && inputs.probe_n8n == true)
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 11
     steps:
       - name: 喚醒並確認正式 n8n
         shell: bash
@@ -51,8 +51,12 @@ jobs:
           # 2026-11-25 Render logs: start 16:22:12 UTC, all three monitors
           # active at 16:24:41 UTC (149s). Four probes at five-second gaps
           # allowed at most 95s, even on a legitimate cold start. Keep the
-          # four-request cap but space bounded probes by 60s; worst-case
-          # readiness budget is 4*20+3*60=260s, no hourly n8n wakeups.
+          # four-request cap. On 2026-11-30 run 46383183927, wake started
+          # 08:36:43 UTC, final readiness returned 503 at 08:40:45,
+          # and Render activated the last monitor at 08:41:39 (296s).
+          # Space probes by 110s: last probe starts at least 330s after
+          # the first; bounded budget 4*20+3*110=410s. No extra requests,
+          # hourly wakeups or claim that startup proves readiness.
           # A successful internal startup is not external HTTP readiness.
           # Successful readiness still runs all three official GET monitors.
           for attempt in 1 2 3 4; do
@@ -60,7 +64,7 @@ jobs:
               if node -e "if(JSON.parse(require('fs').readFileSync('/tmp/n8n-health.json','utf8')).status!=='ok')process.exit(1)"; then ready=true; break; fi
             fi
             echo "n8n not ready on attempt $attempt/4; using independent fallback coverage."
-            if [ "$attempt" -lt 4 ]; then sleep 60; fi
+            if [ "$attempt" -lt 4 ]; then sleep 110; fi
           done
           if [ "$ready" != true ]; then
             echo 'n8n readiness unavailable; no monitor webhooks were invoked.'
@@ -74,11 +78,17 @@ jobs:
           for route in xjw-line-health-a7f8c2 xjw-ai-geo-9c3f75 xjw-system-health-d4b6e1; do
             echo "Checking read-only monitor: $route"
             # One GET per workflow: readiness plus at most 180s for three
-            # monitors fits the existing nine-minute job budget. No blind retry.
-            curl -fsS --retry 0 --connect-timeout 15 --max-time 60 "https://xianjiawei-n8n-longterm.onrender.com/webhook/$route" -o /tmp/n8n-trigger.json
-            node -e "const x=JSON.parse(require('fs').readFileSync('/tmp/n8n-trigger.json','utf8'));if(x.ok!==true)throw Error('n8n monitor did not return a completed successful result')"
-            echo "PASS completed read-only monitor: $route"
+            # monitors fits the eleven-minute job budget. No blind retry.
+          # A failing monitor must not suppress the two independent checks.
+          failed=0
+            if curl -fsS --retry 0 --connect-timeout 15 --max-time 60 "https://xianjiawei-n8n-longterm.onrender.com/webhook/$route" -o /tmp/n8n-trigger.json && node -e "const x=JSON.parse(require('fs').readFileSync('/tmp/n8n-trigger.json','utf8'));if(x.ok!==true)throw Error('n8n monitor did not return a completed successful result')"; then
+              echo "PASS completed read-only monitor: $route"
+            else
+              echo "::error::Read-only monitor failed: $route"
+              failed=1
+            fi
           done
+          if [ "$failed" -ne 0 ]; then exit 1; fi
           echo 'All three read-only monitors completed successfully; publication workflow remains excluded.'
 
   # Independent public GET backup starts in PARALLEL with the n8n wakeup,
