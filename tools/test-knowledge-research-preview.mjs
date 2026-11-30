@@ -38,3 +38,34 @@ test('unknown and unapproved research data do not become publish actions or unsa
  assert.equal(g.knowledgeResearch({requiresSourceVerification:false}),null);
  assert.match(src,/if\(topic\?\.requiresSourceVerification===true\)\{openKnowledgeResearch\(topic\);return;\}/);
 });
+
+// Research records are provenance, never publication authorization.
+test('research brief provenance remains traceable and non-publishing',()=>{
+ const ids=new Set();
+ for(const topic of bank.topics){
+  assert.ok(typeof topic.id==='string'&&topic.id.trim());
+  assert.ok(!ids.has(topic.id),'Duplicate topic id: '+topic.id);ids.add(topic.id);
+  const b=topic.researchBrief;if(!b)continue;
+  assert.equal(b.reviewStatus,'research_draft_not_approved');
+  assert.equal(topic.seedToReview,false);
+  assert.equal(topic.requiresSourceVerification,true);
+  for(const key of ['angle','draft','imageRequirements','verification'])assert.ok(typeof b[key]==='string'&&b[key].trim(),topic.id+' missing '+key);
+  assert.ok(g.knowledgeResearch(topic)?.sourceUrl,topic.id+' missing traceable research receipt');
+  const url=new URL('../'+b.sourceReceipt,import.meta.url);
+  assert.ok(fs.existsSync(url));
+  if(!b.sourceReceipt.endsWith('.json'))continue;
+  const record=JSON.parse(fs.readFileSync(url,'utf8'));
+  assert.equal(record.releaseAllowed,false);
+  assert.ok(record.topicIds.includes(topic.id));
+  assert.match(record.checkedDate,/^20\\d{2}-\\d{2}-\\d{2}$/);
+  assert.ok(Array.isArray(b.sourceIds)&&b.sourceIds.length>0);
+  assert.equal(new Set(record.sources.map(s=>s.id)).size,record.sources.length);
+  for(const id of b.sourceIds){
+   const source=record.sources.find(s=>s.id===id);
+   assert.ok(source,topic.id+' references missing source '+id);
+   assert.equal(new URL(source.url).protocol,'https:');
+   assert.ok(source.access&&source.rights);
+   if(source.type==='public-social')assert.equal(source.supports.length,0,'Social inspiration cannot silently become official factual evidence');
+  }
+ }
+});

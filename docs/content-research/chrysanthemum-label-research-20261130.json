@@ -1,0 +1,35 @@
+{
+  "schema": "xjw-public-source-research-v1",
+  "checkedDate": "2026-11-30",
+  "scope": "既有菊花選題之一般食品標示查證；非品種鑑定或販售資格認定",
+  "sources": [
+    {
+      "id": "chshb-chrysanthemum",
+      "url": "https://www.chshb.gov.tw/node/219120290",
+      "type": "official",
+      "access": "search_excerpt_only",
+      "supports": [
+        "選擇供食品用途之菊花，留意包裝、來源、品名、原產地、有效日期及業者資訊"
+      ],
+      "rights": "只摘要事實，不複製照片或文章"
+    },
+    {
+      "id": "tfda-packaged-label",
+      "url": "https://foodlabel.fda.gov.tw/FdaFrontEndApp/FoodFAQ/Edit?SystemId=11201375-c41b-4840-8f42-6e70fa02fb23",
+      "type": "official",
+      "access": "search_excerpt_only",
+      "supports": [
+        "食品及食品原料外包裝標示之一般項目包含品名、淨重或容量、原產地及有效日期"
+      ],
+      "rights": "只摘要事實，不重製文章"
+    }
+  ],
+  "unavailable": [
+    "兩筆來源原頁均回傳 Cache miss；未讀取全文。",
+    "未核實菊花的具體品種、實際產地、品牌供貨或個別原料的合法使用條件。"
+  ],
+  "topicIds": [
+    "hanfang-knowledge-001"
+  ],
+  "releaseAllowed": false
+}
