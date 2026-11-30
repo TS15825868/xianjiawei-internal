@@ -74,9 +74,9 @@
     }
     if(box&&item.ok&&flow&&flow.state!=='NOT_IN_REVIEW'){
       box.className=flow.quality_complete?'xjw-ok':'xjw-warning';
-      box.innerHTML='<strong>'+esc(flow.quality_complete?'AI自動品質審核完成':'AI自動審核處理中')+'</strong><br>'+esc(flow.reason)+'；未授權自動排程或發布。';
+      box.innerHTML='<strong>'+esc(flow.quality_complete?'AI自動品質審核完成':'AI自動審核處理中')+'</strong><br>'+esc(flow.reason)+'；品質證據與發布授權分開判斷，已取得的有效授權不需重複確認。';
     }
-    card.querySelectorAll('[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now]').forEach(button=>{
+    card.querySelectorAll('[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now],[data-post-approve-now]').forEach(button=>{
       if(item.ok){
         if(button.dataset.contentAuditDisabled==='1'){
           button.disabled=Boolean(button.dataset.xjwSafetyDisabled||button.dataset.xjwPlatformDisabled||button.dataset.xjwOfflineDisabled);
@@ -162,7 +162,7 @@
       if(warning)warning.textContent='圖文檢查暫時無法完成，請重新整理後再審核或發布';
       cards.forEach(card=>{
         card.dataset.contentAudit='blocked';
-        card.querySelectorAll('[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now]').forEach(button=>{
+        card.querySelectorAll('[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now],[data-post-approve-now]').forEach(button=>{
           if(button.dataset.contentAuditDisabled!=='1'){button.dataset.contentAuditDisabled='1';button.dataset.contentAuditOriginalTitle=button.title||''}button.disabled=true;
           button.title='圖文檢查尚未完成，請重新整理後重試';
         });
@@ -211,6 +211,31 @@
     const button=event.target.closest('[data-post-status="approved"]');
     if(!button||button.disabled)return;
     event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openReview(button);
+  },true);
+  // One explicit owner action; the server revalidates the version and evidence.
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-post-approve-now]');
+    if(!button||button.disabled||maintenanceReadonly())return;
+    event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+    const id=button.dataset.postApproveNow,old=button.textContent;
+    button.disabled=true;button.textContent='核對現版授權…';
+    try{
+      const audit=await auditIds([id]);
+      if(!audit.items[0]?.ok)throw Error('圖文完整檢查未通過：'+(audit.items[0]?.errors||[]).join('；'));
+      const context=await api('/posts/'+encodeURIComponent(id)+'/ai-quality-review',{timeout:30000});
+      const fp=context.current?.content_fingerprint,history=context.historical_review||{};
+      const review=(context.reviews||[])[0];
+      const gap=Boolean(history.may_accept_owner_gap||history.may_enter_human_review);
+      if(!fp||!review?.matches_current_content||(!gap&&review.decision!=='AI_APPROVED'))throw Error('現版AI證據尚未完成，請先補證或處理真正的圖文錯誤');
+      const message=gap?'確認接受本版歷史圖片缺件（去重仍為DEFER），並授權目前圖文立即發布至原指定平台？':'確認接受現版AI審核證據，並授權目前圖文立即發布至原指定平台？';
+      if(!confirm(message))return;
+      button.textContent='核准及提交發布中…';
+      const result=await api('/posts/'+encodeURIComponent(id)+'/status',{method:'POST',timeout:60000,body:JSON.stringify({status:'approved',accept_ai_evidence:true,accept_owner_gap:gap,content_fingerprint:fp,immediate_requested:true})});
+      if(result.metricool?.ok!==true)toast('核准已提交；發布移交未完成：'+(result.metricool?.error||'請核對回執'),true);
+      else toast(result.metricool.message||'立即發布已移交；尚待正式平台回執');
+      document.querySelector('[data-refresh]')?.click();
+    }catch(error){toast(error.message||String(error),true)}
+    finally{button.disabled=false;button.textContent=old}
   },true);
   // Keep AI evidence submission separate from human checklist attestations.
   async function openAiEvidence(button){

@@ -189,6 +189,33 @@ async function scheduledPublicationGate(env,row,now=Date.now()){
     checkContent:async(e,p)=>[...productMatchErrors(p),...await duplicatePostErrors(e,p),...(isWeatherPost(p)?['天氣需另行查證']:[])]
   });
 }
+// A signed-in owner can accept current AI evidence and request immediate release in one action.
+ // Missing historical media remains DEFER; accepting that risk is not a new AI PASS.
+async function ownerAcceptsAiEvidence(env,row,body,profile){
+  if(profile?.role!=='owner')throw Error('只有品牌擁有者可直接授權現版AI證據發布');
+  const fp=await fingerprint(row);
+  if(body?.content_fingerprint!==fp)throw Error('貼文版本已變更，請重新讀取');
+  if(await env.DB.prepare("SELECT post_id FROM social_publish_deliveries WHERE post_id=? AND (COALESCE(attempt_count,0)>0 OR last_attempt_at IS NOT NULL OR published_at IS NOT NULL OR TRIM(COALESCE(remote_id,''))<>'' OR status IN ('sending','retry','published','manual_required','permanent_failed')) LIMIT 1").bind(row.id).first())throw Error('已有發布嘗試，請先核對平台回執');
+  if(isWeatherPost(row))throw Error('時效天氣內容仍需確認當日資料');
+  const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');
+  const quality=await verifyCurrentAiQuality(env,row,fp);
+  let gap=null;
+  if(!quality.ok){
+    const {readOwnerCarouselGap,recordOwnerCarouselGap}=await import('./owner-carousel-gap.js');
+    gap=await readOwnerCarouselGap(env,row,fp,REQUIRED_CHECKS);
+    if(!gap&&body.accept_owner_gap===true)gap=await recordOwnerCarouselGap(env,row,fp,profile,REQUIRED_CHECKS);
+    if(!gap)throw Error(quality.reason||'缺少有效現版證據');
+    if(body.accept_owner_gap!==true)throw Error('請明確接受本版歷史圖片缺件');
+  }
+  // The owner accepts the checked version, not a claim that they manually
+  // inspected every historical image. Original AI evidence and DEFER remain intact.
+  const checklist=Object.fromEntries(REQUIRED_CHECKS.map(k=>[k,true]));
+  checklist.evidence_source='owner_acceptance_of_current_ai_evidence';
+  checklist.ai_review_id=gap?.ai_review_id||quality.review_id;
+  checklist.historical_gap_receipt=gap?.id||null;
+  checklist.historical_duplicate_result=gap?'DEFER':'verified_ai_evidence';
+  return {...body,review_checklist:checklist,copy_image_match:true};
+}
 async function saveGate(env,row,body,profile){const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)throw new Error(priorPublic.reason);const checklist=checklistFrom(body);if(checklist.missing.length)throw new Error(`16項圖文審核尚未完成：${checklist.missing.join('、')}`);if(body?.copy_image_match!==true)throw new Error('必須確認「文案與圖片一致」才能核准');const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)throw new Error([...new Set(errors)].join('；'));const fp=await fingerprint(row),now=new Date().toISOString();if(row.media_set_json&&row.media_set_json!=='[]'){const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');const quality=await verifyCurrentAiQuality(env,row,fp);if(!quality.ok||!quality.media_set?.length){const {readOwnerCarouselGap}=await import('./owner-carousel-gap.js');if(!await readOwnerCarouselGap(env,row,fp,REQUIRED_CHECKS))throw Error(quality.reason||'完整輪播尚未完成現版AI品質覆核');}}await ensureSchema(env);await env.DB.prepare(`INSERT INTO social_post_review_gates(post_id,content_fingerprint,checklist_json,copy_image_match,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET content_fingerprint=excluded.content_fingerprint,checklist_json=excluded.checklist_json,copy_image_match=excluded.copy_image_match,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`).bind(row.id,fp,JSON.stringify(checklist.value),1,clean(profile?.email),now).run()}
 async function clearGate(env,id){try{await ensureSchema(env);await env.DB.prepare('DELETE FROM social_post_review_gates WHERE post_id=?').bind(id).run()}catch{}}
 async function invalidateEditedPost(env,id,before){
@@ -505,7 +532,7 @@ export default{async fetch(request,env,ctx){
     const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;const profile=await authorization.json();if(!canRegenerate(profile))return json({error:'沒有貼文審核權限'},403);const id=decodeURIComponent(statusMatch[1]),body=await readBody(request),row=await postRow(env,id);if(!row)return json({error:'找不到貼文'},404);
     if((row.published_at||['published','archived'].includes(clean(row.status)))&&body?.status)return json({error:'已發布或封存貼文不可改變狀態；需保留發布紀錄'},409);if(body?.status==='pending_review')return submitForReview(request,env,profile,id,row);
     if(['draft','published','scheduled'].includes(body?.status)&&await activeExternalSchedule(env,id))return json({error:'此篇由Metricool管理；需Work先查證並更新／取消原UUID，再同步D1。不能只改本地狀態或冒充發布成功。'},409);
-    if(body?.status==='approved'){if(clean(row.status)!=='pending_review'||row.scheduled_at||row.published_at)return json({error:'請先將未發布草稿送待審核，再進行16項人工圖文審核。'},409);if(await activeExternalSchedule(env,id))return json({error:'已有Metricool外部排程，不可重新核准'},409);try{await saveGate(env,row,body,profile)}catch(error){return json({error:clean(error?.message||error)},409)}const response=await app.fetch(request,env,ctx);if(!response.ok){await clearGate(env,id);return response}let metricool;try{metricool=await enqueueMetricool(env,await postRow(env,id),{gateState,fingerprint})}catch(error){metricool={ok:false,error:clean(error?.message||error)}}const result=await response.json();return json({...result,metricool},response.status)}
+    if(body?.status==='approved'){if(clean(row.status)!=='pending_review'||row.scheduled_at||row.published_at)return json({error:'請先將未發布草稿送待審核，再進行16項人工圖文審核。'},409);if(await activeExternalSchedule(env,id))return json({error:'已有Metricool外部排程，不可重新核准'},409);try{const approval=body.accept_ai_evidence===true?await ownerAcceptsAiEvidence(env,row,body,profile):body;await saveGate(env,row,approval,profile)}catch(error){return json({error:clean(error?.message||error)},409)}const response=await app.fetch(request,env,ctx);if(!response.ok){await clearGate(env,id);return response}let metricool;try{const approved=await postRow(env,id);metricool=body.immediate_requested===true?await metricoolImmediate(env,approved,{gateState,fingerprint}):await enqueueMetricool(env,approved,{gateState,fingerprint})}catch(error){metricool={ok:false,error:clean(error?.message||error)}}const result=await response.json();return json({...result,metricool},response.status)}
     if(body?.status==='published')return json({error:'正式已發布狀態只能經由可追溯的發布回執核對，不接受單純按鈕補登。'},409);
     if(body?.status==='scheduled'){const gate=await gateState(env,row);if(!gate.ok)return json({error:`正式發布守門：${gate.reason}`},409)}
     const response=await app.fetch(request,env,ctx);if(response.ok&&body?.status==='draft')await clearGate(env,id);return response
