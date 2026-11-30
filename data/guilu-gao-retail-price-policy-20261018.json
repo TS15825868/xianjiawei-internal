@@ -2,12 +2,19 @@
   "productId": "guilu-gao",
   "name": "仙加味龜鹿膏",
   "specification": "100g／罐",
-  "standardRetailPriceTWD": 2000,
+  "standardRetailPriceTWD": 1800,
   "standardPriceConfirmed": true,
   "channelDiscountPolicy": "診所及其他通路可依各自優惠活動調整實際成交價，不代表標準零售價變更",
   "historicalClinicPriceTWD": 1500,
   "historicalClinicPriceStatus": "歷史個別通路報價，非統一診所價，非現行通用優惠",
-  "publicDisplayRule": "標準售價2000元；不得將個別通路優惠誤標為全通路固定價",
-  "source": "使用者於2026-10-18再次確認",
-  "notes": "不得以診所優惠覆蓋龜鹿膏正式標準零售價。"
+  "publicDisplayRule": "官網與公開社群不公開售價；LINE OA一對一顯示最新確認原價與正式售價。通路個別優惠不得覆蓋最新一般顧客售價。",
+  "source": "2026-11-29使用者確認；TS-LINE line-sales-master.json",
+  "notes": "2026-10-18的2000元及個別歷史通路報價僅供歷史查詢。",
+  "historical20261018": {
+    "standardRetailPriceTWD": 2000,
+    "source": "使用者於2026-10-18再次確認",
+    "publicDisplayRule": "標準售價2000元；不得將個別通路優惠誤標為全通路固定價"
+  },
+  "originalPriceTWD": 2100,
+  "currentAuthorityPath": "data/current-sales-authority.json"
 }

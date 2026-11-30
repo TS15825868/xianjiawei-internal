@@ -304,5 +304,8 @@
       "priceTWD": 6000,
       "status": "pending-verification"
     }
-  ]
+  ],
+  "currentSalesAuthority": "data/current-sales-authority.json",
+  "historicalIntakeOnly": true,
+  "supersessionRule": "保留本次原始進價／批發／通路／歷史報價及證據；2026-11-29及後續已確認的末端售價以最新LINE銷售母本為準，不得把本檔歷史價格用於現行顧客報價。"
 }

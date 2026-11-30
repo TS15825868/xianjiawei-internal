@@ -342,5 +342,8 @@
     }
   ],
   "contentSafety": "使用者提供的歷史配方、疾病宣稱、服用劑量及酒類交易說明未經驗證，不自動生成公開內容或醫療建議。",
-  "sourceNote": "詳細歷史文字保留於本專案對話，不將未核實療效文案複製至公開系統"
+  "sourceNote": "詳細歷史文字保留於本專案對話，不將未核實療效文案複製至公開系統",
+  "currentSalesAuthority": "data/current-sales-authority.json",
+  "historicalIntakeOnly": true,
+  "supersessionRule": "保留本次原始進價／批發／通路／歷史報價及證據；2026-11-29及後續已確認的末端售價以最新LINE銷售母本為準，不得把本檔歷史價格用於現行顧客報價。"
 }

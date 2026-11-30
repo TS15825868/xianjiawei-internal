@@ -1,0 +1,108 @@
+{
+  "version": "2026-11-29-user-confirmed-retail-prices",
+  "confirmedAt": "2026-11-29",
+  "authority": "TS15825868/TS-LINE@main:line-sales-master.json",
+  "verifiedSourceCommit": "a55438a795bf62f974922ee77006cf9ea7cff7a5",
+  "visibility": "internal-and-authorized-line-one-to-one-only",
+  "products": {
+    "guilu-gao": {
+      "name": "龜鹿膏",
+      "specification": "100g／罐",
+      "price": 1800,
+      "originalPrice": 2100,
+      "quoteOnly": false,
+      "offers": []
+    },
+    "guilu-drink-30": {
+      "name": "龜鹿飲30cc玻璃罐",
+      "specification": "30cc／罐（小玻璃罐）",
+      "price": 60,
+      "originalPrice": null,
+      "quoteOnly": false,
+      "offers": [
+        {
+          "qty": 11,
+          "total": 600,
+          "label": "買10送1"
+        }
+      ]
+    },
+    "guilu-drink-180": {
+      "name": "龜鹿飲180cc鋁袋",
+      "specification": "180cc／包（鋁袋）",
+      "price": 200,
+      "originalPrice": null,
+      "quoteOnly": false,
+      "offers": [
+        {
+          "qty": 11,
+          "total": 2000,
+          "label": "買10送1"
+        }
+      ]
+    },
+    "luerong-fen": {
+      "name": "鹿茸粉",
+      "specification": "75g／罐",
+      "price": 2000,
+      "originalPrice": null,
+      "quoteOnly": false,
+      "offers": []
+    }
+  },
+  "trialCampaign": {
+    "id": "guilu-drink-30-evergreen-trial",
+    "active": true,
+    "evergreen": true,
+    "title": "龜鹿飲30cc試喝組",
+    "contents": "30cc小玻璃罐×3罐",
+    "productFee": 0,
+    "productFeeText": "試喝品免費",
+    "shippingOptions": [
+      {
+        "id": "store",
+        "label": "7-11店到店",
+        "fee": 60
+      },
+      {
+        "id": "home",
+        "label": "郵局宅配",
+        "fee": 100
+      }
+    ],
+    "limitRule": "每位顧客、聯絡電話及收件地址限申請一次",
+    "paymentRule": "試喝運費需先確認並完成付款，試喝組不使用貨到付款",
+    "fulfillmentRule": "資料及運費確認後安排製作加工，製作加工約需5～7個工作天；完成後才安排出貨，物流配送時間另計",
+    "lineOnly": true,
+    "lineId": "@762jybnm",
+    "lineUrl": "https://lin.ee/sHZW7NkR"
+  },
+  "pricingPolicy": "一般商品卡與購物車以核准末端售價為準；客人詢問或下單後由人工客服另報專屬優惠；僅已核准有效的買幾送幾等公開活動直接顯示條件及價格",
+  "pricingControl": {
+    "publicPriceDisplay": false,
+    "quoteChannel": "LINE人工客服",
+    "noUnverifiedDiscounts": true,
+    "sourceOfTruth": "LINE目前有效銷售資料及人工確認",
+    "unconfirmedOffers": "不得自行建立、顯示或承諾",
+    "cart": "購物車可以彙整商品與數量，結帳價格須經LINE人工確認",
+    "trial": "保留已核准試喝活動規則，其他優惠不得混用",
+    "priceBasis": "末端售價（最終消費者零售價）",
+    "retailPricePriority": true,
+    "wholesaleAndCostInternalOnly": true,
+    "discountBasis": "以有效末端售價及已核准優惠計算",
+    "missingRetailPrice": "尚未確認末端售價時使用人工詢價，不得從成本或批發價推算",
+    "lineOneToOnePriceDisplay": "核准末端售價可在LINE一對一商品卡、數量選單及購物車顯示",
+    "primaryPriceTier": "末端售價／零售價",
+    "retailCustomerPricing": "LINE OA一般顧客以最新核准末端售價為單價及購物車計算基準",
+    "internalPriceTiers": "成本、批發及通路價格僅供ERP內部管理，不得當成一般顧客售價",
+    "promotionBasis": "以最新核准末端售價計算；優惠須有有效且核准的活動資料",
+    "trialPricing": "試喝活動獨立計價，不與一般商品折扣混用",
+    "customerFacingBase": "最新核准末端售價",
+    "privateDiscount": "顧客詢問或下單後由人工客服個別報價；不在一般商品卡或自動購物車預先顯示",
+    "publicPromotions": "僅已核准且有效的買幾送幾等公開活動可在LINE直接顯示活動條件與價格",
+    "cartCalculation": "末端售價為基準；只自動套用正式核准的公開活動",
+    "noInventedPromotions": true
+  },
+  "publicWebsiteAndSocialPriceDisplay": false,
+  "historyRule": "歷史價、成本、批發及通路價僅供內部歷史或指定用途，不得覆蓋目前使用者確認末端售價。付款、物流及其他未確認條件保持原流程，不推定已驗收。"
+}
