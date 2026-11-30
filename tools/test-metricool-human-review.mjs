@@ -173,3 +173,17 @@ assert.equal(futureUnreadable.writes.filter(x=>x.sql.startsWith('UPDATE')).lengt
 assert.equal(aiScheduleFresh({},'2026-11-16T12:00:00Z','2026-11-17T02:00:00Z',{reviewerType:'AI_DELEGATED'}).ok,true);
 assert.equal(aiScheduleFresh({},'2026-11-13T12:00:00Z','2026-11-17T02:00:00Z',{reviewerType:'AI_DELEGATED'}).ok,false);
 console.log('PASS: preserve external UUIDs on transient failure; due results reconcile before review checks; delegated quality freshness is mandatory');
+
+// A remote draft proven non-publishing is excluded from local quota, while
+// the old UUID remains owned and cannot be reused by enqueue or immediate.
+{
+ const archived={publication_at:'2026-11-22T10:00:00+08:00',state:'archived_draft'};
+ const capacity=metricoolScheduleCapacity([...quotaLinks.slice(0,5),archived],archived.publication_at);
+ assert.equal(capacity.ok,true);assert.equal(capacity.usedKnown,15);assert.equal(capacity.slotConflict,false);
+ const activeHold=metricoolScheduleCapacity([...quotaLinks.slice(0,5),{...archived,state:'cancel_required'}],archived.publication_at);
+ assert.equal(activeHold.ok,false);assert.equal(activeHold.slotConflict,true);
+ let writes=0;
+ const db={prepare(sql){return{bind(){return this},async first(){return{state:'archived_draft',uuid:'stable-archived',metricool_id:123}},async run(){if(sql.startsWith('INSERT'))writes++;return{meta:{changes:0}}},async all(){throw Error('Archived draft must not enter queue')}}}};
+ const held=await enqueueMetricool({DB:db},row,{gateState:async()=>({ok:true}),fingerprint:async()=> 'fp'},new Date('2026-11-01T00:00:00Z'));
+ assert.equal(held.ok,false);assert.match(held.error,/封存/);assert.equal(writes,0);
+}

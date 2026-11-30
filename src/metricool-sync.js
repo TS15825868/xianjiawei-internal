@@ -162,6 +162,8 @@ export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new D
   const gate=await gateState(env,row);if(!gate.ok)return{ok:false,error:gate.reason};
   await ensureMetricoolSchema(env);
   const link=await env.DB.prepare('SELECT * FROM social_metricool_sync WHERE post_id=?').bind(row.id).first();
+  // A verified archived remote draft is retained by UUID but cannot be requeued.
+  if(link?.state==='archived_draft')return{ok:false,error:'封存貼文的遠端草稿已確認停用；保留原UUID，不得重新排程或重建'};
   if(['published','unknown','failed','awaiting_verification','cancel_required'].includes(link?.state))return{ok:false,error:'已發布或存在未釐清結果；須先查證既有貼文，禁止重建'};
   const fp=await fingerprint(row);
   if(link?.state==='scheduled'&&link.content_fingerprint===fp&&link.metricool_id&&link.uuid)return{ok:true,alreadyScheduled:true,metricoolId:link.metricool_id};
