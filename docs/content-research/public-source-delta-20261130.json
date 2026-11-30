@@ -1,0 +1,85 @@
+{
+  "schema": "xjw-public-source-research-v1",
+  "checkedDate": "2026-11-30",
+  "scope": "read-only public search, original topic research, no publishing",
+  "sources": [
+    {
+      "id": "tfda-goji-1068",
+      "url": "https://www.fda.gov.tw/Tc/PublishOtherEpaperContent.aspx?id=1609&r=1569392553&tid=5551",
+      "type": "official",
+      "publishedDate": "2026-03-06",
+      "access": "article_read",
+      "supports": [
+        "乾燥、自然色澤與無異味是選購觀察項目",
+        "枸杞開封後應防潮，避免冷藏容器反覆開啟造成凝結水氣"
+      ],
+      "rights": "事實摘要；不重製官方圖文"
+    },
+    {
+      "id": "taipei-sampling-report",
+      "url": "https://www.fda.gov.tw/TC/csmnewsContent.aspx?id=t634782&mid=267",
+      "type": "official",
+      "access": "search_excerpt_only",
+      "supports": [
+        "抽驗中發現枸杞農藥殘留不符合規定；外觀與標示不足以保證檢驗合格"
+      ],
+      "rights": "事實摘要；不重製圖文"
+    },
+    {
+      "id": "ner-sampling",
+      "url": "https://www.ner.gov.tw/CultureNews/Content/26112616551097668/",
+      "type": "public-news",
+      "publishedDate": "2026-11-26",
+      "access": "search_excerpt",
+      "supports": [
+        "報導臺北市衛生局抽驗20件、1件不符，提醒來源與追溯"
+      ],
+      "rights": "不轉載圖文；不將抽驗結論套用於其他產品"
+    },
+    {
+      "id": "youtube-cctv-goji",
+      "url": "https://www.youtube.com/watch?v=A_Tpb1dMCS8",
+      "type": "public-social",
+      "publishedDate": "2023-10-12",
+      "access": "indexed_title_description_only",
+      "format": "從原料到分級與加工的紀錄式影片",
+      "supports": [],
+      "rights": "僅選題與敘事形式參考；未觀看影片，不推定台灣供應鏈或取得素材授權"
+    },
+    {
+      "id": "youtube-dragon-goji",
+      "url": "https://www.youtube.com/watch?v=CSrP5V1lLnM",
+      "type": "public-social",
+      "publishedDate": "2021-03-26",
+      "access": "indexed_title_description_only",
+      "format": "用挑選與保存的讀者問題切入",
+      "supports": [],
+      "rights": "僅選題參考；未觀看影片，不採納其醫療或份量建議"
+    },
+    {
+      "id": "facebook-user-example",
+      "url": "https://www.facebook.com/share/1EtoJ6dWdY/?mibextid=wwXIfr",
+      "type": "public-social",
+      "access": "fetch_failed_cache_miss",
+      "supports": [],
+      "rights": "使用者先前提供內容供研究；不聲稱取得原文或數據"
+    }
+  ],
+  "unavailable": [
+    "Facebook、Instagram、Threads 本次搜尋未取得可核實的相關貼文全文"
+  ],
+  "topicIds": [
+    "hanfang-knowledge-008",
+    "hanfang-knowledge-028"
+  ],
+  "dedup": {
+    "scope": "D1 標題篩選及7筆文案讀取",
+    "related": [
+      "XJW-CONV-chat-no-standard-answer",
+      "XJW-CONV-chat-pantry-memory",
+      "XJW-CONV-year-end-small-win"
+    ],
+    "finding": "既有為認識外形、整理乾貨及清點備料，新增研究角度分別為異常外觀處置、外觀無法代替檢驗；未完成全量圖片及語意去重"
+  },
+  "releaseAllowed": false
+}

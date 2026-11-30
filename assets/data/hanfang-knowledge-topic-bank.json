@@ -126,7 +126,19 @@
       "requiresTaiwanRegulatoryReview": false,
       "imageUrl": "",
       "imageAlt": "",
-      "imageMode": "none"
+      "imageMode": "none",
+      "researchBrief": {
+        "angle": "從枸杞開封後的受潮、黏手與異味切入，區分乾貨整理與變質判斷。",
+        "draft": "家裡的枸杞開封一段時間，再拿出來煮湯時，可以先留意乾燥程度和氣味。如果發現發霉或明顯異味，就不要再使用。平常依包裝標示保存，開封後密封防潮；冷藏取用時避免容器反覆開啟，減少水氣凝結。仙加味｜補養，是一種節奏。",
+        "imageRequirements": "原創4:5知識圖卡；以乾貨密封容器、包裝標示及異味提醒的簡明示意呈現，不製造虛假的霉變照片，不暗示仙加味販售枸杞。",
+        "sourceIds": [
+          "tfda-goji-1068",
+          "youtube-dragon-goji"
+        ],
+        "sourceReceipt": "docs/content-research/public-source-delta-20261130.json",
+        "reviewStatus": "research_draft_not_approved",
+        "verification": "已查閱指定官方資料或公開摘要；正式圖片、完整現版去重、對外核准尚待完成。"
+      }
     },
     {
       "id": "hanfang-knowledge-009",
@@ -426,7 +438,20 @@
       "requiresTaiwanRegulatoryReview": false,
       "imageUrl": "",
       "imageAlt": "",
-      "imageMode": "none"
+      "imageMode": "none",
+      "researchBrief": {
+        "angle": "教讀者區分肉眼觀察、來源標示和實驗室檢驗，不引用他牌抽驗結果推銷商品。",
+        "draft": "挑選乾燥食材時，顏色、氣味與外觀是第一層觀察，但看起來漂亮，不代表已通過檢驗。除了確認包裝、品名及來源，也要留意是否有可信的檢驗資訊；農藥殘留等項目不能單靠肉眼判斷。仙加味分享漢方食材與飲食文化，從認識原料開始。",
+        "imageRequirements": "原創4:5資訊卡，分為外觀觀察、來源標示、檢驗三區；以簡明示意呈現，不仿製檢驗報告、不宣稱仙加味產品檢驗合格。",
+        "sourceIds": [
+          "taipei-sampling-report",
+          "ner-sampling",
+          "youtube-cctv-goji"
+        ],
+        "sourceReceipt": "docs/content-research/public-source-delta-20261130.json",
+        "reviewStatus": "research_draft_not_approved",
+        "verification": "已查閱指定官方資料或公開摘要；正式圖片、完整現版去重、對外核准尚待完成。"
+      }
     },
     {
       "id": "hanfang-knowledge-029",
