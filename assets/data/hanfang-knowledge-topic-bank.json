@@ -772,12 +772,35 @@
       "imageUrl": "",
       "imageAlt": "",
       "imageMode": "none"
+    },
+    {
+      "id": "hanfang-knowledge-052",
+      "title": "看到網路漢方配方，先確認哪些資訊？",
+      "headline": "漢方知識｜看懂網路配方資訊",
+      "copy": "",
+      "category": "漢方知識",
+      "knowledgeCategory": "medicine",
+      "season": "evergreen",
+      "seedToReview": false,
+      "requiresSourceVerification": true,
+      "requiresTaiwanRegulatoryReview": true,
+      "imageUrl": "",
+      "imageAlt": "",
+      "imageMode": "none",
+      "researchBrief": {
+        "angle": "針對社群流傳的定量藥材組合，教讀者辨識來源、適用範圍與安全性，不介紹同一配方、不建議劑量、不推銷藥材。",
+        "draft": "滑到一張漢方茶飲配方圖，先別急著照著準備。看清楚資料從哪裡來、介紹的是一般食品還是中藥材，以及是否有適用條件。單看食材名稱和克數，並不能判斷是否適合自己。若涉及中藥材的搭配或使用，請先詢問合格中醫師。仙加味與你一起認識漢方飲食文化，補養，是一種節奏。",
+        "imageRequirements": "原創4:5知識圖卡；以來源、用途、適用條件三項文字與原創簡明示意圖呈現；不使用外部配方圖、藥材克數或商品包裝；不需要小老闆。",
+        "verification": "官方一般安全資訊已核對；本候選圖像、完整現版語意去重及發布前最新法規仍待確認。",
+        "reviewStatus": "research_draft_not_approved",
+        "sourceReceipt": "docs/content-research/social-formula-literacy-20261130.md"
+      }
     }
   ],
   "editorialPolicy": {
     "brandIdentity": "仙加味為現代漢方生活品牌，以龜鹿系列專業與中藥製造產業背景為核心；不塑造成有藥櫃或抓藥服務的傳統中藥店。",
     "location": "一般貼文不刻意強調街道；品牌歷史涉及地點時依可核實資料表述。",
-    "knowledge": "每篇獨立介紹一種原料或一個知識主題；與品牌置頂及正式商品貼文分開。題材可涵蓋菊花、枸杞、紅棗、桂圓、食品、工藝、文化、產業等，不表示仙加味有販售或使用該原料。",
+    "knowledge": "每篇獨立介紹一種原料或一個知識主題；與品牌置頂及正式商品貼文分開。題材可涵蓋菊花、枸杞、紅棗、桂圓、食品、工藝、文化、產業等，不表示仙加味有販售或使用該原料。 單篇可比較多種食材，但應有同一清楚的知識問題；資料足夠才比較，不將多味藥材列成通用飲用處方。",
     "commerce": "可供應的其他商品可客觀介紹並引導至官方 LINE 詢問；實際商品、供貨、法定販售資格與價格須核實。",
     "safety": "不暗示所有商品自行製造，不宣稱未核實的許可、產地、來源、療效；不把原料任意配成茶包、配方或不存在的商品。",
     "review": "AI 自動把關文案、圖片、來源、重複及功效宣稱；全部檢查合格才可進入自動核准候選。來源不足或有疑慮須退回，不能直接發布。",
@@ -796,8 +819,8 @@
       "source": "衛生福利部食品藥物管理署／食品標示諮詢服務平台",
       "url": "https://foodlabel.fda.gov.tw/FdaFrontEndApp/Law/Edit?SystemId=6f89ebe6-4db4-499a-829d-ab2b6a2e9875&clPublishStatus=1",
       "rule": "食品廣告依品名、文字、圖像、影音及其他訊息整體表現判斷；不得不實、誇張、易生誤解或宣稱醫療效能；涉及中藥材效能亦列為醫療效能認定情形。",
-      "checkedDate": "2026-10-21"
+      "checkedDate": "2026-11-30"
     },
-    "ugcAndCompetitorReferences": "網路蒐集資料只作選題、事實查證與風格參考，不複製他人照片、影音、文案或不實功效。引用來源須可追溯，與品牌自有商品資訊分開。"
+    "ugcAndCompetitorReferences": "網路蒐集資料只作選題、事實查證與風格參考，不複製他人照片、影音、文案或不實功效。引用來源須可追溯，與品牌自有商品資訊分開。 2026-11-30補充：使用者允許蒐集公開網路及社群資料（Facebook、Instagram、Threads、TikTok、YouTube、公開論壇及搜尋引擎）；只存可追溯網址、查閱日期、可核實摘要、內容形式及權利狀態。未能讀取或需登入的資料不假稱已查證；不繞過存取限制、不蒐集非必要個資。實際互動數字僅在可讀取且有日期時紀錄。"
   }
 }
