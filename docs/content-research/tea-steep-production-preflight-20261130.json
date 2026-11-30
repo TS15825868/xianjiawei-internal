@@ -1,0 +1,60 @@
+{
+  "schema": "xjw-public-source-research-v1",
+  "checkedDate": "2026-11-30",
+  "scope": "既有 k-tea-steep-01 候選接入知識題庫，不重新產圖、不另建遠端草稿、不核准、不發布",
+  "topicIds": [
+    "hanfang-knowledge-053"
+  ],
+  "sources": [
+    {
+      "id": "tbrs-water",
+      "type": "official",
+      "url": "https://www.tbrs.gov.tw/ws.php?id=4831",
+      "access": "article_read",
+      "supports": [
+        "水質與水溫影響特定茶種之茶湯風味；不將研究條件套用至所有漢方茶飲"
+      ],
+      "rights": "事實摘要；不重製文章或圖像"
+    },
+    {
+      "id": "tbrs-faq",
+      "type": "official",
+      "url": "https://www.tbrs.gov.tw/theme_list.php?theme=question&type=1",
+      "access": "search_excerpt_only",
+      "supports": [
+        "茶葉冷泡期間浸泡時間改變茶湯風味；不延伸為通用熱泡處方"
+      ],
+      "rights": "事實摘要"
+    }
+  ],
+  "candidate": {
+    "id": "k-tea-steep-01",
+    "original": "docs/content-research/tea-steep-candidate-20261121.md",
+    "imagePath": "docs/content-research/media/k-tea-steep-01.webp",
+    "sourceCommit": "40a5276d9f17ab7a2687192af12497e4b9e4d11c",
+    "blob": "329dbf8b499f57e0471828524244ed49ec558214",
+    "sha256": "b1f4ecd2e0cc1e02d881e55e5d3ebdc176589545d02a8ddfbf2c0dff0e9c23fc",
+    "bytes": 180940,
+    "dimensionsFromOriginalReceipt": [
+      1080,
+      1350
+    ],
+    "hashVerifiedFromActualGitBlobBytes": true,
+    "visualObservation": "可見小老闆提起茶包、茶杯、計時器及分開的小鹿與小烏龜；沒有商品包裝；既有2D插畫保留但不視為新版角色正式驗收"
+  },
+  "dedup": {
+    "scope": "D1 163篇全庫文案字元三元組初篩及現有審核SHA查詢",
+    "exactTextMatches": 0,
+    "highestTrigramJaccard": 0.02247191011235955,
+    "knownReviewShaMatches": 0,
+    "imageUrlMatches": 0,
+    "fullVisualHistoryComplete": false,
+    "semanticReviewComplete": false
+  },
+  "limitations": [
+    "公開料理頁未能由web讀取，GitHub recipes.html 已確認 tea-timing anchor；暫採原IG文案共用，保留其他平台原稿，不附未公開驗收的連結。",
+    "正式D1草稿寫入因 created_by 外鍵必須對應 profiles.email 被拒絕；讀回確認未新增。不得冒用擁有者身分、停用外鍵或新增未授權帳號。登入後以正式帳號建立草稿，並保留現有知識審核要求。",
+    "完整歷史視覺去重、現版知識格式與品質審核及正式授權未完成。"
+  ],
+  "releaseAllowed": false
+}

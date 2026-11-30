@@ -825,6 +825,33 @@
         "reviewStatus": "research_draft_not_approved",
         "sourceReceipt": "docs/content-research/social-formula-literacy-20261130.md"
       }
+    },
+    {
+      "id": "hanfang-knowledge-053",
+      "title": "茶包泡多久？先看包裝，再比較濃淡",
+      "headline": "仙加味的沖泡小筆記",
+      "copy": "",
+      "category": "漢方知識",
+      "knowledgeCategory": "food_faq",
+      "season": "evergreen",
+      "seedToReview": false,
+      "requiresSourceVerification": true,
+      "requiresTaiwanRegulatoryReview": false,
+      "imageUrl": "",
+      "imageAlt": "",
+      "imageMode": "none",
+      "researchBrief": {
+        "angle": "沿用既有 k-tea-steep-01，先看包裝並比較浸泡時間；不套用固定溫度、分鐘數或醫療用途。",
+        "draft": "下午那杯茶，你喜歡清淡一點，還是茶味重一點？\n\n仙加味的沖泡小筆記：\n① 先看包裝。\n② 用同款茶包，維持水量和水溫。\n③ 比較浸泡時間，泡到喜歡的濃淡就取出。\n\n下次泡茶，照這三步試試。",
+        "imageRequirements": "沿用既有原創成圖 k-tea-steep-01.webp，禁止重複生成；實際Git blob與SHA-256已核對，正式角色、圖文及歷史去重尚須驗收。",
+        "verification": "官方資料及現版原始圖已核對；163篇文案初篩無完全相同。D1草稿建立者帳號外鍵阻擋，尚未匯入；未取得完整圖片歷史與核准。",
+        "reviewStatus": "research_draft_not_approved",
+        "sourceReceipt": "docs/content-research/tea-steep-production-preflight-20261130.json",
+        "sourceIds": [
+          "tbrs-water",
+          "tbrs-faq"
+        ]
+      }
     }
   ],
   "editorialPolicy": {
