@@ -1,5 +1,5 @@
 import {hasUnconfirmedPublicServiceClaim} from './public-service-claim-policy.js';
-import {classifyAiQualityFlow} from './ai-quality-flow.js';
+import {classifyAiQualityFlow,readBoundSingleOwnerGap} from './ai-quality-flow.js';
 import {productEqualityErrors} from './product-equality-policy.js';
 import {recordAiDeferral} from './ai-review-deferral.js';
 import app from './flexible-publish-entry.js';
@@ -160,6 +160,10 @@ async function gateState(env,row){
   const current=await fingerprint(row);
   if(gate.content_fingerprint!==current)return{ok:false,reason:'文案或圖片已變更，先前圖文審核已自動失效'};
   if(Number(gate.copy_image_match||0)!==1)return{ok:false,reason:'文案與圖片尚未確認一致'};
+  if(reviewedChecks.evidence_source==='owner_acceptance_of_current_ai_evidence'&&reviewedChecks.historical_gap_receipt&&(!row.media_set_json||row.media_set_json==='[]')){
+    try{if(!await readBoundSingleOwnerGap(env,row,current,imageHash,reviewedChecks.historical_gap_receipt))return{ok:false,reason:'現版單圖缺件授權已失效，禁止排程或發布'};}
+    catch(error){return{ok:false,reason:clean(error.message)};}
+  }
   if(isWeatherPost(row)){
     const reviewed=Date.parse(gate.reviewed_at||'');
     if(!Number.isFinite(reviewed)||Date.now()-reviewed>12*60*60*1000)return{ok:false,reason:'天氣／溫差型貼文需在發布前重新確認當日實際天氣；上次審核已超過12小時'};
@@ -203,6 +207,7 @@ async function ownerAcceptsAiEvidence(env,row,body,profile){
   if(!quality.ok){
     const {readOwnerCarouselGap,recordOwnerCarouselGap}=await import('./owner-carousel-gap.js');
     gap=await readOwnerCarouselGap(env,row,fp,REQUIRED_CHECKS);
+    if(!gap&&body.accept_owner_gap===true)gap=await readBoundSingleOwnerGap(env,row,fp,imageHash);
     if(!gap&&body.accept_owner_gap===true)gap=await recordOwnerCarouselGap(env,row,fp,profile,REQUIRED_CHECKS);
     if(!gap)throw Error(quality.reason||'缺少有效現版證據');
     if(body.accept_owner_gap!==true)throw Error('請明確接受本版歷史圖片缺件');

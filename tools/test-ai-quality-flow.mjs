@@ -32,3 +32,23 @@ test('explicit gate rejection is routed to repair',()=>{
 test('current authorized gap is complete only for internal quality, not full AI approval or publication',()=>{const x=classify(row,r,[{after_json:JSON.stringify(note)}],fp,true);assert.equal(x.state,'AI_QUALITY_COMPLETE_WITH_ACCEPTED_GAPS');assert.equal(x.quality_complete,true);assert.equal(x.publication_authorized,false);assert.equal(x.auto_publish,false)});
 test('missing, stale, failed and changed evidence never completes quality',()=>{for(const x of [classify(row,r,[],fp,true),classify(row,r,[{after_json:JSON.stringify({...note,image_sha256:'b'.repeat(64)})}],fp,true),classify(row,r,[{after_json:JSON.stringify(note)}],'different',true),classify(row,r,[{after_json:JSON.stringify(note)}],fp,false)])assert.equal(x.quality_complete,false)});
 test('full AI evidence is a distinct result, still no publish',()=>{const e=JSON.parse(r.evidence_json);e.checks.duplicate.result='PASS';const x=classify(row,{...r,decision:'AI_APPROVED',evidence_json:JSON.stringify(e)},[],fp,true);assert.equal(x.state,'AI_QUALITY_COMPLETE');assert.equal(x.auto_schedule,false)});
+
+import {readBoundSingleOwnerGap} from '../src/ai-quality-flow.js';
+test('existing single-image gap receipts may be reused only for the exact version, not auto-approval',async()=>{
+ const single={...row,id:'single',image_quality_status:'clear',platforms_json:'["Facebook","Instagram","Threads"]'};
+ const grant={...note,ai_duplicate:'DEFER',authorization_ref:'2026-11-25 user confirmation for exactly 46 current named versions',authorization_actor:'recorded owner delegation'};
+ const receipt={id:'HIST-OWNER-GAP-20261125-r',after_json:JSON.stringify(grant)};
+ let hashCalls=0,review=r,notes=[receipt];
+ const env={DB:{prepare(sql){return{bind(){return this},first:async()=>review,all:async()=>({results:notes})}}}};
+ const hash=async()=>{hashCalls++;return sha};
+ assert.equal((await readBoundSingleOwnerGap(env,single,fp,hash)).id,receipt.id);
+ assert.equal((await readBoundSingleOwnerGap(env,{...single,status:'scheduled'},fp,hash,receipt.id)).auto_publish,false);
+ for(const candidate of [{...single,status:'draft'},{...single,image_quality_status:'needs_review'},{...single,media_set_json:'[{},{}]'},{...single,video_url:'https://example.com/a.mp4'},{...single,platforms_json:'["line"]'},{...single,published_at:'2026-11-30'}])assert.equal(await readBoundSingleOwnerGap(env,candidate,fp,hash),null);
+ assert.equal(await readBoundSingleOwnerGap(env,single,'b'.repeat(64),hash),null);
+ assert.equal(await readBoundSingleOwnerGap(env,single,fp,hash,'unrelated'),null);
+ notes=[{...receipt,after_json:JSON.stringify({...grant,authorization_ref:'unrecognized'})}];
+ assert.equal(await readBoundSingleOwnerGap(env,single,fp,hash),null);
+ notes=[receipt];review={...r,id:'new'};assert.equal(await readBoundSingleOwnerGap(env,single,fp,hash),null);
+ review=r;await assert.rejects(()=>readBoundSingleOwnerGap(env,single,fp,async()=> 'b'.repeat(64)),/圖片實體已變更/);
+ assert.equal(hashCalls,2);
+});

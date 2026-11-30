@@ -217,7 +217,7 @@
     const button=event.target.closest('[data-post-approve-now]');
     if(!button||button.disabled||maintenanceReadonly())return;
     event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
-    const id=button.dataset.postApproveNow,old=button.textContent;
+    const id=button.dataset.postApproveNow,old=button.textContent,immediate=button.dataset.approvalMode!=='schedule';
     button.disabled=true;button.textContent='核對現版授權…';
     try{
       const audit=await auditIds([id]);
@@ -227,12 +227,13 @@
       const review=(context.reviews||[])[0];
       const gap=Boolean(history.may_accept_owner_gap||history.may_enter_human_review);
       if(!fp||!review?.matches_current_content||(!gap&&review.decision!=='AI_APPROVED'))throw Error('現版AI證據尚未完成，請先補證或處理真正的圖文錯誤');
-      const message=gap?'確認接受本版歷史圖片缺件（去重仍為DEFER），並授權目前圖文立即發布至原指定平台？':'確認接受現版AI審核證據，並授權目前圖文立即發布至原指定平台？';
+      const action=immediate?'立即發布':'依既有候選時間安排發布';
+      const message=(gap?'確認接受本版歷史圖片缺件（去重仍為DEFER）':'確認接受現版AI審核證據')+'，並授權目前圖文'+action+'至原指定平台？';
       if(!confirm(message))return;
       button.textContent='核准及提交發布中…';
-      const result=await api('/posts/'+encodeURIComponent(id)+'/status',{method:'POST',timeout:60000,body:JSON.stringify({status:'approved',accept_ai_evidence:true,accept_owner_gap:gap,content_fingerprint:fp,immediate_requested:true})});
+      const result=await api('/posts/'+encodeURIComponent(id)+'/status',{method:'POST',timeout:60000,body:JSON.stringify({status:'approved',accept_ai_evidence:true,accept_owner_gap:gap,content_fingerprint:fp,immediate_requested:immediate})});
       if(result.metricool?.ok!==true)toast('核准已提交；發布移交未完成：'+(result.metricool?.error||'請核對回執'),true);
-      else toast(result.metricool.message||'立即發布已移交；尚待正式平台回執');
+      else toast(result.metricool.message||(immediate?'立即發布已移交；尚待正式平台回執':'排程已移交；尚待正式平台確認'));
       document.querySelector('[data-refresh]')?.click();
     }catch(error){toast(error.message||String(error),true)}
     finally{button.disabled=false;button.textContent=old}
