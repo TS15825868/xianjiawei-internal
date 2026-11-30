@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'assets/data/social-conversation-topic-bank-current.json'
+      - 'assets/data/hanfang-knowledge-topic-bank.json'
+      - 'assets/js/publishing-content-guidance-v20260814.js'
+      - 'tools/test-knowledge-research-preview.mjs'
+      - 'docs/content-research/**'
       - 'tools/validate-social-conversation-topic-bank.mjs'
       - 'package.json'
       - '.github/workflows/social-topic-bank-integrity.yml'
@@ -30,6 +34,8 @@ jobs:
           node-version: 22
       - name: Validate current mixed topic bank
         run: node tools/validate-social-conversation-topic-bank.mjs
+      - name: Verify knowledge research preview remains read-only
+        run: node --test tools/test-knowledge-research-preview.mjs
       - name: Confirm production build includes current topic bank
         shell: bash
         run: |

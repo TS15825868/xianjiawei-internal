@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION='20261021-content-guidance-v8-hanfang-knowledge';
+  const VERSION='20261130-content-guidance-v9-knowledge-research';
   const TOPIC_SOURCES=[
     {url:'/assets/data/social-conversation-topic-bank-current.json?v='+VERSION,label:'輕鬆互動',priority:0},
     {url:'/assets/data/guilu-content-topic-bank-v20260814.json?v='+VERSION,label:'龜鹿長青',priority:1},
@@ -28,10 +28,40 @@
     return `${get('year')}-${get('month')}-${get('day')}`;
   };
   const inRange=(date,start,end)=>date>=start&&date<=end;
+  // Research briefs are internal, unapproved previews, not ready-to-publish media.
+  function knowledgeResearch(topic){
+    if(topic?.requiresSourceVerification!==true)return null;
+    const b=topic.researchBrief;
+    if(!b||b.reviewStatus!=='research_draft_not_approved'||!String(b.draft||'').trim())return null;
+    const path=String(b.sourceReceipt||'');
+    const sourceUrl=/^docs\/content-research\/[a-zA-Z0-9_-]+\.(?:md|json)$/.test(path)
+      ?'https://github.com/TS15825868/xianjiawei-internal/blob/main/'+path:'';
+    return {angle:String(b.angle||''),draft:String(b.draft),imageRequirements:String(b.imageRequirements||''),verification:String(b.verification||''),sourceUrl};
+  }
+  function researchPreviewMarkup(topic){
+    const b=knowledgeResearch(topic);
+    if(!b)return '<p>此題尚無研究文案；須先查證來源及適用範圍。</p>';
+    return '<p class="muted">內部研究稿｜未核准、未配正式圖片、未排程</p>'+
+      '<h3>內容角度</h3><p>'+esc(b.angle)+'</p>'+
+      '<h3>研究文案</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(b.draft)+'</p>'+
+      '<h3>配圖規格</h3><p>'+esc(b.imageRequirements)+'</p>'+
+      '<h3>查證狀態</h3><p>'+esc(b.verification)+'</p>'+
+      (b.sourceUrl?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(b.sourceUrl)+'">查看內部來源紀錄</a></p>':'<p class="muted">尚無可開啟的來源紀錄。</p>')+
+      '<p class="muted">製作前仍需核對現行法規、原創圖片、完整去重及正式審核。此畫面不建立貼文、不改變發布狀態。</p>';
+  }
+  function openKnowledgeResearch(topic){
+    const root=document.querySelector('[data-topic-modal]');
+    if(!root)return;
+    const card=root.querySelector('.xjw-modal-card');
+    if(!card)return;
+    card.innerHTML='<p class="eyebrow">仙加味・漢方知識研究</p><h2>'+esc(topic.title)+'</h2><div style="max-height:60vh;overflow:auto">'+researchPreviewMarkup(topic)+'</div><div class="xjw-modal-footer"><button type="button" class="btn" data-research-back>返回題庫</button><button type="button" class="btn" data-topic-close>關閉</button></div>';
+    card.querySelector('[data-research-back]').addEventListener('click',()=>openTopics('knowledge'));
+    card.querySelector('[data-topic-close]').addEventListener('click',()=>root.remove());
+  }
   function topicTiming(topic){
     const season=String(topic?.season||'evergreen');
     if(topic?.triggerOnly===true||season==='weather_trigger')return{kind:'weather',label:'⚡ 依萬華即時天氣插播'};
-    if(topic?.requiresSourceVerification===true)return{kind:'future',label:'知識選題待查證'};
+    if(topic?.requiresSourceVerification===true)return{kind:'knowledge',label:knowledgeResearch(topic)?'已有研究稿｜待正式驗收':'知識選題待查證'};
     if(season==='evergreen'||!SEASON_WINDOWS[season])return{kind:'now',label:'現在可用'};
     const today=taipeiToday(),ranges=SEASON_WINDOWS[season]||[];
     if(ranges.some(([start,end])=>inRange(today,start,end)))return{kind:'now',label:`當期可用｜${SEASON_LABELS[season]||season}`};
@@ -97,7 +127,7 @@
     return fallback?{public_url:fallback,alt:topic?.imageAlt||topic?.title||'',source:topic?.imageSource||'題庫既有素材',role:topic?.imageMode||'topic-fallback'}:null;
   }
   function applyTopic(topic){
-    if(topic?.requiresSourceVerification===true){toast('漢方知識題尚待資料查證及正式配圖，不可直接建立貼文。',true);return;}
+    if(topic?.requiresSourceVerification===true){openKnowledgeResearch(topic);return;}
     document.querySelector('[data-topic-modal]')?.remove();
     document.querySelector('[data-add-post]')?.click();
     waitForForm(form=>{
@@ -130,22 +160,24 @@
   function sourceLabel(topic){return topic.__sourceLabel||'內容題庫'}
   function seasonLabel(topic){return SEASON_LABELS[topic.season]||'一般'}
   function topicSortValue(topic){
-    const timing=topicTiming(topic),kindRank={now:0,weather:1,future:2,past:3}[timing.kind]??4;
+    const timing=topicTiming(topic),kindRank={now:0,weather:1,future:2,knowledge:3,past:4}[timing.kind]??4;
     return kindRank*100000+(Number(topic.__sourcePriority)||0)*10000+(Number(topic.__mixedRank)||Number(topic.__sourceIndex)||0);
   }
   function sortedTopics(){return [...topics].sort((a,b)=>topicSortValue(a)-topicSortValue(b))}
-  function openTopics(){
+  function openTopics(initialFilter='all'){
     document.querySelector('[data-topic-modal]')?.remove();
     const root=document.createElement('div');root.className='xjw-modal';root.dataset.topicModal='1';
     const ready=topics.filter(topic=>topic.seedToReview===true).length;
     const knowledge=topics.filter(topic=>topic.requiresSourceVerification===true).length;
+    const researched=topics.filter(topic=>knowledgeResearch(topic)).length;
     const interactive=topics.filter(topic=>topic.__sourceLabel==='輕鬆互動').length;
     const weather=topics.filter(topic=>topicTiming(topic).kind==='weather').length;
     const ordered=sortedTopics();
-    root.innerHTML=`<div class="xjw-modal-bg" data-topic-close></div><div class="xjw-modal-card"><p class="eyebrow">仙加味・內容題庫</p><h2>生活、季節、龜鹿與漢方產業知識主題</h2><p class="muted">共 ${topics.length} 題，其中 ${interactive} 題為輕鬆互動／季節母庫、${weather} 題為即時天氣插播題；${ready} 題已有可安全沿用的正式圖片；${knowledge} 題漢方知識待查證。漢方知識題需先核對來源、法規及專屬圖片，未核對不得發布；天氣題只在萬華實際天氣符合時使用。</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="btn" data-topic-filter="now">現在可用</button><button type="button" class="btn" data-topic-filter="weather">即時天氣</button><button type="button" class="btn" data-topic-filter="future">年底／年節預備</button><button type="button" class="btn" data-topic-filter="all">全部</button></div><input type="search" class="input" data-topic-search placeholder="搜尋主題、分類或內容" style="width:100%;margin-bottom:10px"><div data-topic-list style="display:grid;gap:10px;max-height:55vh;overflow:auto">${ordered.map((topic,index)=>{const timing=topicTiming(topic);return `<button type="button" class="btn" data-topic-index="${index}" data-topic-kind="${esc(timing.kind)}" data-topic-search-text="${esc([topic.title,topic.headline,topic.category,topic.copy].join(' ').toLowerCase())}" style="white-space:normal;text-align:left;height:auto;padding:12px 14px"><strong>${esc(topic.title)}</strong><br><small>${esc(topic.headline||'')}</small><br><small>${esc(sourceLabel(topic))}｜${esc(seasonLabel(topic))}｜${esc(timing.label)}｜${topic.requiresSourceVerification===true?'○ 待查證，不可直接建立貼文':topic.seedToReview===true?'✓ 已有正式圖，可送審':'○ 需完成專屬情境圖／正式影片'}</small></button>`}).join('')}</div><div class="xjw-modal-footer"><button type="button" class="btn" data-topic-close>關閉</button></div></div>`;
+    root.innerHTML=`<div class="xjw-modal-bg" data-topic-close></div><div class="xjw-modal-card"><p class="eyebrow">仙加味・內容題庫</p><h2>生活、季節、龜鹿與漢方產業知識主題</h2><p class="muted">共 ${topics.length} 題，其中 ${interactive} 題為輕鬆互動／季節母庫、${weather} 題為即時天氣插播題；${ready} 題已有可安全沿用的正式圖片；${knowledge} 題漢方知識，其中 ${researched} 題已有內部研究稿。漢方知識題需先核對來源、法規及專屬圖片，未核對不得發布；天氣題只在萬華實際天氣符合時使用。</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="btn" data-topic-filter="now">現在可用</button><button type="button" class="btn" data-topic-filter="weather">即時天氣</button><button type="button" class="btn" data-topic-filter="future">年底／年節預備</button><button type="button" class="btn" data-topic-filter="knowledge">漢方知識</button><button type="button" class="btn" data-topic-filter="all">全部</button></div><input type="search" class="input" data-topic-search placeholder="搜尋主題、分類或內容" style="width:100%;margin-bottom:10px"><div data-topic-list style="display:grid;gap:10px;max-height:55vh;overflow:auto">${ordered.map((topic,index)=>{const timing=topicTiming(topic);return `<button type="button" class="btn" data-topic-index="${index}" data-topic-kind="${esc(timing.kind)}" data-topic-search-text="${esc([topic.title,topic.headline,topic.category,topic.copy,knowledgeResearch(topic)?.angle,knowledgeResearch(topic)?.draft].join(' ').toLowerCase())}" style="white-space:normal;text-align:left;height:auto;padding:12px 14px"><strong>${esc(topic.title)}</strong><br><small>${esc(topic.headline||'')}</small><br><small>${esc(sourceLabel(topic))}｜${esc(seasonLabel(topic))}｜${esc(timing.label)}｜${topic.requiresSourceVerification===true?(knowledgeResearch(topic)?'查看研究文案及來源':'查看待查證題目'):topic.seedToReview===true?'✓ 已有正式圖，可送審':'○ 需完成專屬情境圖／正式影片'}</small></button>`}).join('')}</div><div class="xjw-modal-footer"><button type="button" class="btn" data-topic-close>關閉</button></div></div>`;
     document.body.appendChild(root);
     const buttons=[...root.querySelectorAll('[data-topic-index]')];
     const applyFilter=kind=>{buttons.forEach(button=>{button.hidden=kind!=='all'&&button.dataset.topicKind!==kind})};
+    applyFilter(initialFilter);
     root.querySelectorAll('[data-topic-filter]').forEach(button=>button.addEventListener('click',()=>applyFilter(button.dataset.topicFilter)));
     root.querySelector('[data-topic-search]')?.addEventListener('input',event=>{
       const q=String(event.target.value||'').trim().toLowerCase();
@@ -182,5 +214,5 @@
   document.addEventListener('click',event=>{if(event.target.closest('[data-add-post],[data-post-edit]'))setTimeout(()=>waitForForm(),80)},true);
   new MutationObserver(enhance).observe(document.documentElement,{childList:true,subtree:true});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{loadTopics();enhance()},{once:true});else{loadTopics();enhance()}
-  window.XJWPublishingContentGuidance=Object.freeze({version:VERSION,scan,currentTopicMedia,topicTiming,sortedTopics,get topics(){return topics}});
+  window.XJWPublishingContentGuidance=Object.freeze({version:VERSION,scan,currentTopicMedia,topicTiming,sortedTopics,knowledgeResearch,researchPreviewMarkup,get topics(){return topics}});
 })();
