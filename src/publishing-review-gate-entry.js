@@ -167,7 +167,10 @@ async function gateState(env,row){
   if(row.media_set_json&&row.media_set_json!=='[]'){
     const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');
     const quality=await verifyCurrentAiQuality(env,row,current);
-    if(!quality.ok||!quality.media_set?.length)return{ok:false,reason:quality.reason||'完整輪播尚未通過現版審核'};
+    if(!quality.ok||!quality.media_set?.length){
+      try{const {readOwnerCarouselGap}=await import('./owner-carousel-gap.js');if(!await readOwnerCarouselGap(env,row,current,REQUIRED_CHECKS))return{ok:false,reason:quality.reason||'完整輪播尚未通過現版審核'};}
+      catch(error){return{ok:false,reason:clean(error.message)};}
+    }
   }
   return{ok:true,reviewer_type:'HUMAN',reviewed_at:gate.reviewed_at||'',reviewed_by:gate.reviewed_by||'',fingerprint:current}
 }
@@ -186,7 +189,7 @@ async function scheduledPublicationGate(env,row,now=Date.now()){
     checkContent:async(e,p)=>[...productMatchErrors(p),...await duplicatePostErrors(e,p),...(isWeatherPost(p)?['天氣需另行查證']:[])]
   });
 }
-async function saveGate(env,row,body,profile){const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)throw new Error(priorPublic.reason);const checklist=checklistFrom(body);if(checklist.missing.length)throw new Error(`16項圖文審核尚未完成：${checklist.missing.join('、')}`);if(body?.copy_image_match!==true)throw new Error('必須確認「文案與圖片一致」才能核准');const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)throw new Error([...new Set(errors)].join('；'));const fp=await fingerprint(row),now=new Date().toISOString();if(row.media_set_json&&row.media_set_json!=='[]'){const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');const quality=await verifyCurrentAiQuality(env,row,fp);if(!quality.ok||!quality.media_set?.length)throw Error(quality.reason||'完整輪播尚未完成現版AI品質覆核');}await ensureSchema(env);await env.DB.prepare(`INSERT INTO social_post_review_gates(post_id,content_fingerprint,checklist_json,copy_image_match,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET content_fingerprint=excluded.content_fingerprint,checklist_json=excluded.checklist_json,copy_image_match=excluded.copy_image_match,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`).bind(row.id,fp,JSON.stringify(checklist.value),1,clean(profile?.email),now).run()}
+async function saveGate(env,row,body,profile){const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)throw new Error(priorPublic.reason);const checklist=checklistFrom(body);if(checklist.missing.length)throw new Error(`16項圖文審核尚未完成：${checklist.missing.join('、')}`);if(body?.copy_image_match!==true)throw new Error('必須確認「文案與圖片一致」才能核准');const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)throw new Error([...new Set(errors)].join('；'));const fp=await fingerprint(row),now=new Date().toISOString();if(row.media_set_json&&row.media_set_json!=='[]'){const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');const quality=await verifyCurrentAiQuality(env,row,fp);if(!quality.ok||!quality.media_set?.length){const {readOwnerCarouselGap}=await import('./owner-carousel-gap.js');if(!await readOwnerCarouselGap(env,row,fp,REQUIRED_CHECKS))throw Error(quality.reason||'完整輪播尚未完成現版AI品質覆核');}}await ensureSchema(env);await env.DB.prepare(`INSERT INTO social_post_review_gates(post_id,content_fingerprint,checklist_json,copy_image_match,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET content_fingerprint=excluded.content_fingerprint,checklist_json=excluded.checklist_json,copy_image_match=excluded.copy_image_match,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`).bind(row.id,fp,JSON.stringify(checklist.value),1,clean(profile?.email),now).run()}
 async function clearGate(env,id){try{await ensureSchema(env);await env.DB.prepare('DELETE FROM social_post_review_gates WHERE post_id=?').bind(id).run()}catch{}}
 async function invalidateEditedPost(env,id,before){
   // The underlying worker already resets approval in an atomic, history-guarded
@@ -320,6 +323,12 @@ export default{async fetch(request,env,ctx){
     const body=await readBody(request),fp=await fingerprint(row);
     if(row.status!=='pending_review'||row.published_at||row.scheduled_at||row.approved_by||body?.content_fingerprint!==fp)
       return json({error:'僅接受目前版本的未核准待審稿'},409);
+    if(body?.accept_owner_gap===true){
+      const errors=[...productMatchErrors(row),...await duplicatePostErrors(env,row)];
+      if(errors.length)return json({error:errors.join('；')},409);
+      try{const {recordOwnerCarouselGap}=await import('./owner-carousel-gap.js');return json({ok:true,owner_gap_acceptance:await recordOwnerCarouselGap(env,row,fp,profile,REQUIRED_CHECKS)});}
+      catch(error){return json({error:clean(error.message)},409);}
+    }
     const outcome=clean(body?.outcome),scope=clean(body?.scope),finding=clean(body?.finding);
     if(!['evidence_added','possible_duplicate','unresolved'].includes(outcome)||scope.length<8||scope.length>1800||finding.length<12||finding.length>2400)
       return json({error:'請填寫已查證來源、涵蓋範圍與具體結果'},422);
@@ -433,8 +442,10 @@ export default{async fetch(request,env,ctx){
       if(flow.state!=='AI_QUALITY_COMPLETE_WITH_ACCEPTED_GAPS')return [];
       return [{id:note.id,...JSON.parse(note.after_json)}];
     })[0]||null;
+    const matchingOwnerReceipt=humanNotes.some(note=>note.matches_current_content&&note.id==='HIST-a1ff340f-56a9-4752-897e-42978e011b3c');
+    const mayAcceptOwnerGap=matchingOwnerReceipt&&profile.role==='owner'&&row.status==='pending_review'&&!ownerGap&&!currentCollisions.length&&(await import('./owner-carousel-gap.js')).isOwnerCarouselGapScope(row,current);
     const mayEnterHumanReview=!!ownerGap&&row.status==='pending_review'&&!row.approved_by&&!row.approved_at&&!row.scheduled_at&&!row.published_at&&!Number(row.image_approved||0)&&!currentCollisions.length&&!productMatchErrors(row).length;
-    return json({historical_review:{owner_gap_acceptance:ownerGap,may_enter_human_review:mayEnterHumanReview,may_record:clean(profile?.role)==='owner'&&row.status==='pending_review'&&!row.approved_by&&!row.published_at&&!row.scheduled_at,version_bound_duplicate_evidence:duplicateEvidence,known_post_collisions:currentCollisions,human_notes:humanNotes,coverage_reference:'/ops/receipts/20261111-firstparty-historical-media-recovery.json',coverage_summary:'既有紀錄仍列 15 份未取得媒體及部分舊輪播子圖。已知查證：兩筆 Instagram HTTP 403，一筆 Facebook 檔案大小未通過驗證。缺件限制歷史比對範圍，不代表這篇已發現重複。'},post_id:id,current:{...postMaterial(row),status:row.status,updated_at:row.updated_at,content_fingerprint:current},required_checks:REQUIRED_CHECKS,reviews:(history.results||[]).map(review=>{
+    return json({historical_review:{owner_gap_acceptance:ownerGap,may_enter_human_review:mayEnterHumanReview,may_accept_owner_gap:mayAcceptOwnerGap,may_record:clean(profile?.role)==='owner'&&row.status==='pending_review'&&!row.approved_by&&!row.published_at&&!row.scheduled_at,version_bound_duplicate_evidence:duplicateEvidence,known_post_collisions:currentCollisions,human_notes:humanNotes,coverage_reference:'/ops/receipts/20261111-firstparty-historical-media-recovery.json',coverage_summary:'既有紀錄仍列 15 份未取得媒體及部分舊輪播子圖。已知查證：兩筆 Instagram HTTP 403，一筆 Facebook 檔案大小未通過驗證。缺件限制歷史比對範圍，不代表這篇已發現重複。'},post_id:id,current:{...postMaterial(row),status:row.status,updated_at:row.updated_at,content_fingerprint:current},required_checks:REQUIRED_CHECKS,reviews:(history.results||[]).map(review=>{
       let evidence=null;try{evidence=JSON.parse(review.evidence_json)}catch{}
       const {evidence_json,...summary}=review;
       return {...summary,matches_current_content:review.content_fingerprint===current&&review.image_url===row.image_url,evidence,evidence_parse_error:evidence===null};
