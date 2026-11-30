@@ -8,16 +8,16 @@ must(data.authority === "user-confirmed-current", "ecosystem authority 必須是
 must(data.brand?.publicName === "仙加味", "公開主品牌必須是仙加味");
 
 must(data.brandNaming?.publicBrandName === "仙加味", "品牌命名權威必須是仙加味");
-must(data.brandNaming?.googleBusiness?.currentName === "仙加味｜台興山產有限公司", "Google 商家現行名稱必須使用品牌＋法律主體");
+must(data.googleBusiness?.latestTarget?.displayName === data.brand.publicName, "Google 商家最新目標名稱應與正式品牌一致；實際名稱另行核對");
 must(data.brandNaming?.googleBusiness?.doNotTreatAsMainBrand === true, "Google 商家例外名稱不得取代一般主品牌");
 must(data.brandNaming?.guiluRole === "龜鹿只作為產品／系列名稱，不再綁在品牌名稱後面", "龜鹿不得重新綁回品牌名稱");
 must(data.funnel?.lineCommunity?.name === "仙加味｜日常交流", "LINE 社群名稱不得再使用仙加味・龜鹿");
 
 const hours = data.serviceHours || {};
-must(hours.storefront === "週一至週五 10:30－20:00", "店面營業時間回退");
-must(hours.closed === "週六、週日店休", "週末店休規則回退");
+must(hours.publicMode === "line_individual_confirmation" && hours.publicStorefrontHours === false && hours.storefront === null, "未確認的固定門市營業時間不得公開");
+must(hours.closed === null, "未確認的固定公休日不得公開");
 must(hours.website === "24 小時可瀏覽", "官網24小時可瀏覽規則缺失");
-must(String(hours.lineOA || "").startsWith("24 小時可留言"), "LINE 24小時可留言規則缺失");
+must(String(hours.lineOA || "").includes("官方 LINE") && String(hours.lineOA || "").includes("依序回覆"), "LINE 個別服務與非即時回覆規則缺失");
 
 const funnel = data.funnel || {};
 must(funnel.lineOA?.id === "@762jybnm", "LINE OA ID 回退");
@@ -32,8 +32,11 @@ must(data.socialAutomation?.neverRouteTransactionsToCommunity === true, "不得�
 const gb = data.googleBusiness || {};
 const allowed = new Set(["verification_processing","verified","verification_failed","suspended","unknown"]);
 must(allowed.has(gb.managementStatus), "Google 商家狀態不在允許集合");
-must(gb.desiredAfterVerification?.regularHours === "週一至週五 10:30－20:00；週六、週日休息", "Google 商家目標營業時間回退");
-must(gb.desiredFinalPublicName === "仙加味｜台興山產有限公司", "Google 商家目前目標名稱必須是仙加味｜台興山產有限公司");
+must(gb.desiredAfterVerification?.regularHours === null && gb.desiredAfterVerification?.pickupHours === null, "不可重新設定未確認的固定營業或自取時段");
+must(gb.desiredFinalPublicName === data.brand.publicName && gb.historicalObservationOnly === true, "歷史商家名稱不可取代現行品牌目標");
+const links=data.currentSocialProfileAuthority?.publicLinkFields || [];
+must(links.some(l=>l.label==="仙加味｜連結入口" && l.url===funnel.bioHub?.url), "缺少正式連結入口");
+must(links.some(l=>l.label==="官方 LINE｜@762jybnm" && l.url===funnel.lineOA?.url), "缺少官方 LINE 可點擊入口");
 if (gb.managementStatus === "verification_processing") {
   must(gb.mutationPolicy === "freeze_until_verification_complete", "Google 驗證處理中必須凍結商家變更");
   must(data.systemRules?.googleBusinessPendingNoMutation === true, "Google 驗證處理中防寫入規則未啟用");
