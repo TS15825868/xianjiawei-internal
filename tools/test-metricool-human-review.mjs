@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gateState,fingerprint,REQUIRED_CHECKS} from '../src/publishing-review-gate-entry.js';
-import {nextMetricoolSlot,metricoolBody,metricoolConfiguration,syncMetricool,requiresDatedSchedule,enqueueMetricool,metricoolScheduleCapacity,metricoolImmediate,aiScheduleFresh} from '../src/metricool-sync.js';
+import {nextMetricoolSlot,metricoolBody,metricoolConfiguration,syncMetricool,requiresDatedSchedule,enqueueMetricool,metricoolScheduleCapacity,metricoolImmediate,aiScheduleFresh,externalPublishedReservations} from '../src/metricool-sync.js';
 const row={id:'SAFE-TEST',title:'仙加味',headline:'萬華日常',copy:'仙加味的日常工藝',category:'品牌',image_url:'https://example.com/a.jpg',image_alt:'萬華日常',image_source:'情境',image_width:1254,image_height:1254,image_quality_status:'ok',status:'approved',approved_at:new Date().toISOString(),approved_by:'human@example.com',platforms_json:'["Facebook","Instagram","Threads"]'};
 let gate={post_id:row.id,content_fingerprint:await fingerprint(row),checklist_json:JSON.stringify(Object.fromEntries(REQUIRED_CHECKS.map(x=>[x,true]))),copy_image_match:1,reviewed_by:'human@example.com',reviewed_at:new Date().toISOString()};
 const env={DB:{exec:async()=>({}),prepare:()=>({run:async()=>({meta:{changes:0}}),bind:()=>({first:async()=>gate})})}};
@@ -77,13 +77,14 @@ assert.equal((await gateState(env,{...row,review_note:'AI審核：AI_APPROVED；
 const duplicatedPost={...row,id:'fresh-approved',status:'approved',
  copy:'仙加味萬華的漢方飲食文化，以每天準備溫熱飲品的生活情境傳達給大家。'};
 const archivedSibling={id:'older',copy:duplicatedPost.copy+'  ',image_url:'https://example.com/unrelated.jpg'};
-const peers=[archivedSibling],writes=[];
+const peers=[archivedSibling],writes=[],externalRows=[];
 const duplicateDb={prepare(sql){return{
  bind(){return this},
  async first(){return null},
  async all(){
   if(sql.includes('FROM social_posts WHERE id<>?'))return{results:peers};
-  if(sql.includes('SELECT publication_at,state FROM social_metricool_sync'))return{results:[]};
+  if(sql.includes('SELECT publication_at,state,metricool_id,uuid FROM social_metricool_sync'))return{results:[]};
+  if(sql.includes('FROM social_metricool_evidence'))return{results:externalRows};
   throw Error('Unexpected query '+sql);
  },
  async run(){writes.push(sql);return{meta:{changes:1}}}
@@ -102,7 +103,19 @@ const unique=await enqueueMetricool({DB:duplicateDb},duplicatedPost,duplicateChe
 assert.equal(unique.ok,true);assert.equal(unique.queued,true);
 assert.equal(unique.externalScheduled,false);
 assert.equal(writes.filter(sql=>sql.includes('INSERT INTO social_metricool_sync')).length,1);
-console.log('PASS changed post-approval sibling copy or image blocks duplicate enqueue; unique still awaits Work');
+const externalReceipt={post_id:'METRICOOL-123',evidence_json:JSON.stringify({source:'Metricool live readback',external_id:123,uuid:'external-uuid',copy:duplicatedPost.copy,media:['https://example.com/external.jpg'],publicationDate:{dateTime:'2026-12-01T12:52:00',timezone:'Asia/Taipei'},providers:['facebook','instagram','threads'].map(network=>({network,status:'PUBLISHED',id:'verified-'+network,publicUrl:'https://example.com/'+network}))})};
+externalRows.push(externalReceipt);
+const externalBlocked=await enqueueMetricool({DB:duplicateDb},duplicatedPost,duplicateChecks,new Date('2026-10-14T00:00:00Z'));
+assert.equal(externalBlocked.code,'external_publication_duplicate');
+assert.equal(writes.filter(sql=>sql.includes('INSERT INTO social_metricool_sync')).length,1);
+const externalReserve=externalPublishedReservations([externalReceipt,externalReceipt]);
+assert.equal(externalReserve.reservations.length,1);
+assert.equal(externalReserve.reservations[0].publication_at,'2026-12-01T04:52:00.000Z');
+assert.equal(metricoolScheduleCapacity(externalReserve.reservations,'2026-12-04T10:00:00+08:00').usedKnown,3);
+assert.equal(externalPublishedReservations([externalReceipt],[{uuid:'external-uuid',metricool_id:123}]).reservations.length,0);
+assert.throws(()=>externalPublishedReservations([{...externalReceipt,evidence_json:'{}'}]));
+externalRows.length=0;
+console.log('PASS changed post-approval sibling copy or image blocks duplicate enqueue; unique still awaits Work; external receipts block duplicates and reserve quota once');
 
 const quotaLinks=Array.from({length:6},(_,i)=>({publication_at:`2026-11-${String(2+i*3).padStart(2,'0')}T10:00:00+08:00`,state:'scheduled'}));
 const enough=metricoolScheduleCapacity(quotaLinks.slice(0,5),'2026-11-22T10:00:00+08:00');
@@ -118,7 +131,8 @@ const quotaDB={prepare(sql){return{
   bind(){return this},first:async()=>null,
   async all(){
    if(sql.includes('FROM social_posts WHERE id<>?'))return{results:[]};
-   if(sql.includes('SELECT publication_at,state FROM social_metricool_sync'))return{results:quotaLinks};
+   if(sql.includes('SELECT publication_at,state,metricool_id,uuid FROM social_metricool_sync'))return{results:quotaLinks};
+   if(sql.includes('FROM social_metricool_evidence'))return{results:[]};
    throw Error('Unexpected local quota SQL '+sql);
   },async run(){quotaTests.push(sql);return{meta:{changes:1}}}
 }}};
@@ -203,7 +217,7 @@ console.log('PASS: preserve external UUIDs on transient failure; due results rec
    if(race==='published')db.prepare("UPDATE social_metricool_sync SET state='published' WHERE post_id=?").run(candidate.id);
    if(race==='lease')db.prepare("UPDATE social_metricool_sync SET lease_until='2026-12-01T00:00:00Z' WHERE post_id=?").run(candidate.id);
    const r=db.prepare(sql).run(...args);return{meta:{changes:r.changes}};
- }}},run:async()=>({meta:{changes:0}})}}};
+ }}},all:async()=>({results:[]}),run:async()=>({meta:{changes:0}})}}};
  const checks={gateState:async()=>({ok:true,reviewer_type:'HUMAN'}),fingerprint:async()=> 'fp'};
  try{
   restore();race='published';const held=await enqueueMetricool({DB},candidate,checks,instant);assert.equal(held.code,'mapping_changed_or_leased');assert.equal(db.prepare("SELECT state FROM social_metricool_sync").get().state,'published');

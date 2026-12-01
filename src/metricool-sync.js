@@ -8,6 +8,7 @@ export const metricoolConfiguration=()=>({version:'2026-11-05-human-gated-free-2
 export async function ensureMetricoolSchema(env){
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS social_metricool_sync(post_id TEXT PRIMARY KEY,metricool_id INTEGER,uuid TEXT UNIQUE,publication_at TEXT,content_fingerprint TEXT NOT NULL DEFAULT '',state TEXT NOT NULL DEFAULT 'pending_review',attempts INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',template_json TEXT NOT NULL DEFAULT '{}',lease_until TEXT,last_sync_at TEXT,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS social_metricool_control(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL DEFAULT '')`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS social_metricool_evidence(batch TEXT,post_id TEXT,evidence_json TEXT,before_json TEXT,verified_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(batch,post_id))`).run();
 }
 export async function metricoolOwns(env,id){
   try{return Boolean(await env.DB.prepare('SELECT post_id FROM social_metricool_sync WHERE post_id=?').bind(id).first())}catch(error){if(/no such table/.test(String(error)))return false;throw error}
@@ -156,6 +157,28 @@ export function metricoolBody(row,link,at,{verifiedQuality,verifiedPlatformLimit
   if(channels.includes('threads'))body.threadsData={...(prior.threadsData||{}),type:'POST'};
   return body;
 }
+// External-only receipts are historical evidence, never a publication grant.
+export function externalPublishedReservations(rows,linked=[]){
+  const byUuid=new Map();
+  for(const row of rows){
+    const e=JSON.parse(row.evidence_json||'{}');
+    if(e.source!=='Metricool live readback'||!Number.isSafeInteger(e.external_id)||e.external_id<1||
+       row.post_id!=='METRICOOL-'+e.external_id||typeof e.uuid!=='string'||!e.uuid.trim()||
+       !Array.isArray(e.providers)||e.providers.length<1||
+       new Set(e.providers.map(p=>p.network)).size!==e.providers.length||
+       !e.providers.every(p=>['facebook','instagram','threads'].includes(p.network)&&p.status==='PUBLISHED'&&p.id&&p.publicUrl)||
+       !Array.isArray(e.media)||!e.media.length||typeof e.copy!=='string'||
+       e.publicationDate?.timezone!=='Asia/Taipei'||
+       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(e.publicationDate.dateTime||''))
+      throw Error('外部發布回執不完整，須先核對');
+    const publication_at=new Date(Date.parse(e.publicationDate.dateTime+'+08:00')).toISOString();
+    const prior=byUuid.get(e.uuid);
+    if(prior&&prior.metricool_id!==e.external_id)throw Error('外部發布回執 UUID 與 ID 衝突');
+    byUuid.set(e.uuid,{uuid:e.uuid,metricool_id:e.external_id,publication_at,state:'published',copy:e.copy,media:e.media});
+  }
+  const receipts=[...byUuid.values()];
+  return {receipts,reservations:receipts.filter(e=>!linked.some(l=>String(l.uuid||'')===e.uuid||Number(l.metricool_id)===e.metricool_id))};
+}
 export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new Date(),{immediate=false}={}){
   if(!row||!['approved','scheduled'].includes(row.status))return{ok:false,error:'只有已完成有效核准、尚未發布的貼文能排程'};
   if(!metricoolChannels(row))return{ok:false,error:'Metricool 只接受貼文原始審核指定的 Facebook／Instagram／Threads；不允許自動增加平台或轉為 LINE OA'};
@@ -179,8 +202,15 @@ export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new D
     (copy.length>=20&&copy===norm(other.copy))||
     (image&&image===clean(other.image_url).split(/[?#]/)[0]));
   if(duplicate)return{ok:false,error:'文案或主圖與現有已核准、已排程、已發布貼文重複；不得建立另一筆外部排程'};
-  const reserved=await env.DB.prepare("SELECT publication_at,state FROM social_metricool_sync WHERE state IN ('awaiting_work','queued','scheduled','blocked_config','awaiting_verification','published','unknown','cancel_required') AND post_id<>?").bind(row.id).all();
-  const linked=reserved.results||[];
+  const reserved=await env.DB.prepare("SELECT publication_at,state,metricool_id,uuid FROM social_metricool_sync WHERE state IN ('awaiting_work','queued','scheduled','blocked_config','awaiting_verification','published','unknown','cancel_required') AND post_id<>?").bind(row.id).all();
+  let linked=reserved.results||[];
+  try{
+    const external=await env.DB.prepare("SELECT post_id,evidence_json FROM social_metricool_evidence WHERE batch LIKE '%-external-publication' AND post_id LIKE 'METRICOOL-%'").all();
+    const {receipts,reservations}=externalPublishedReservations(external.results||[],linked);
+    if(receipts.some(e=>(copy.length>=20&&copy===norm(e.copy))||(image&&e.media.some(url=>image===clean(url).split(/[?#]/)[0]))))
+      return{ok:false,code:'external_publication_duplicate',error:'文案或圖片與已有正式外部發布回執重複；禁止重建'};
+    linked=[...linked,...reservations];
+  }catch(error){return{ok:false,code:'external_publication_evidence_unverified',error:'外部發布回執無法核對，禁止重複排程'};}
   const preferred=row.scheduled_at||row.proposed_scheduled_at||link?.publication_at;
   // Keep explicit future dates unchanged (especially holidays). For an expired
   // or absent preferred time, skip locally exhausted free-plan months rather
