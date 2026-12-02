@@ -10,6 +10,7 @@ import {collectMetaHistoryOnce} from './meta-history-readonly.js';
 import {collectNativeBrandRouteOnce} from './meta-native-readiness-audit.js';
 import {aiOperationsReadiness} from './ai-operations-readiness.js';
 import {lineHandoffApi} from './line-handoff.js';
+import {lineSupportTopics} from './line-support-topics.js';
 import {acquisitionDataReadiness,acquisitionPath} from './acquisition-data-readiness.js';
 import {socialFactSuggestion} from './social-fact-suggestion.js';
 import {publisherConfiguration} from './social-publisher.js';
@@ -225,6 +226,7 @@ export default{
     const maintenance=maintenanceNoLogin(env);
 
     if(maintenance&&['POST','PUT','PATCH','DELETE'].includes(request.method)&&path.startsWith('/api/'))return maintenanceLocked(path);
+    if(path==='/api/line-support-topics'){if(maintenance)return maintenanceLocked(path,{privateRead:true});return lineSupportTopics(request,env,{authenticate:verifyFastAccess});}
     if(path===managementPath && !maintenance)return businessInquiryManagement(request,env,verifyFastAccess);
     if(path==='/api/internal/business-inquiries')return businessInquiryIntake(request,env);
     if(path===acquisitionPath){if(maintenance)return maintenanceLocked(path,{privateRead:true});return acquisitionDataReadiness(request,env,{authenticate:verifyFastAccess});}
