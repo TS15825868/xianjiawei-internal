@@ -1,0 +1,26 @@
+name: Product image identity regression
+on:
+  pull_request:
+    paths:
+      - 'src/product-authority.js'
+      - 'src/product-authority.test.js'
+      - 'src/product-master-snapshot.js'
+      - '.github/workflows/product-image-identity-regression.yml'
+permissions:
+  contents: read
+concurrency:
+  group: product-image-identity-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  product-image-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Run dependency-free product guard regression
+        run: node --test src/product-authority.test.js
