@@ -66,3 +66,10 @@ assert.deepEqual(validatePostPayload({title:'雨天的日常節奏',copy:'下雨
 
 console.log('PASS：ERP 公開產品守門同步目前四項產品；已下架產品不得公開貼文，歷史內部資料保留。');
 
+
+
+assert.ok(validatePostImageMatch({title:'龜鹿飲30cc日常',image_url:'https://example.com/images/guilu-drink-180cc-product.jpg',image_alt:'龜鹿飲30cc玻璃罐',image_source:'guilu-drink-30'}).some(x=>x.includes('圖文產品不匹配')),'正確替代文字不能掩蓋錯誤圖片網址');
+assert.ok(validatePostImageMatch({title:'龜鹿膏日常',image_url:'https://example.com/images/guilu-gao.jpg',image_alt:'鹿茸粉'}).some(x=>x.includes('圖文產品不匹配')),'正確圖片網址不能掩蓋錯誤替代文字');
+assert.deepEqual(validatePostImageMatch({title:'龜鹿膏日常',image_url:'https://example.com/media/IMG-123.jpg',image_alt:'龜鹿膏'}),[],'不以無商品名稱的檔名否決情境圖');
+assert.deepEqual(validatePostImageMatch({title:'龜鹿膏與鹿茸粉日常搭配',image_url:'https://example.com/media/guilu-gao.jpg',image_alt:'龜鹿膏'}),[],'多商品文案保留既有人工圖文審核');
+assert.ok(validatePostImageMatch({title:'龜鹿飲30cc日常',image_url:'https://example.com/images/'+encodeURIComponent('龜鹿飲180cc鋁袋')+'.jpg',image_alt:'龜鹿飲30cc玻璃罐'}).some(x=>x.includes('圖文產品不匹配')),'網址編碼不應掩蓋錯誤商品');
