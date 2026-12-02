@@ -13,29 +13,32 @@ export async function lineSupportTopics(request, env, { authenticate, fetcher = 
   if (!roles.has(profile?.role) || Number(profile.active) !== 1) {
     return respond({ code: 'role_denied' }, 403);
   }
-  if (!env.LINE_SUPPORT_SUPABASE_URL || !env.LINE_SUPPORT_READ_KEY) {
+  const secret = env.LINE_SUPPORT_BRIDGE_SECRET;
+  if (!env.LINE_SUPPORT_RENDER_URL || !secret || secret.length < 32) {
     return respond({ code: 'support_store_not_configured' }, 503);
   }
   try {
-    const configured = new URL(env.LINE_SUPPORT_SUPABASE_URL);
-    if (configured.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/.test(configured.hostname) ||
+    const configured = new URL(env.LINE_SUPPORT_RENDER_URL);
+    if (configured.protocol !== 'https:' || !/^[a-z0-9-]+\.onrender\.com$/.test(configured.hostname) ||
         configured.username || configured.password || configured.port) {
       return respond({ code: 'support_store_not_configured' }, 503);
     }
-    const url = new URL('/rest/v1/line_support_topics', configured);
-    url.search = new URLSearchParams({
-      select: 'category,occurrences,last_seen,review_state',
-      order: 'last_seen.desc,category.asc',
-      limit: '100',
-    });
-    const key = env.LINE_SUPPORT_READ_KEY;
-    const response = await fetcher(url, {
-      headers: { apikey: key, authorization: 'Bearer ' + key },
+    const path = '/internal/erp/line-support-topics';
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomUUID();
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const signed = await crypto.subtle.sign('HMAC', key,
+      encoder.encode(['v1', 'GET', path, timestamp, nonce].join('\n')));
+    const signature = Array.from(new Uint8Array(signed), byte => byte.toString(16).padStart(2, '0')).join('');
+    const response = await fetcher(new URL(path, configured), {
+      headers: { 'x-xjw-timestamp': timestamp, 'x-xjw-nonce': nonce, 'x-xjw-signature': signature },
       redirect: 'error',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return respond({ code: 'support_store_unavailable' }, 503);
-    const rows = await response.json();
+    const { topics: rows } = await response.json();
     if (!Array.isArray(rows)) return respond({ code: 'support_store_unavailable' }, 503);
     const topics = rows.map(({ category, occurrences, last_seen, review_state }) => ({
       category, occurrences, last_seen, review_state,
