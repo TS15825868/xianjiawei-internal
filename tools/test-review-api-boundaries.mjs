@@ -176,13 +176,17 @@ for(const externalState of ['scheduled','awaiting_verification','unknown','publi
 state.externalLink=null;
 for(const receipt of [{platform:'Facebook',status:'published'},{platform:'Instagram',status:'sending'},{platform:'Threads',status:'retry'}]){
  state.deliveryHold=receipt;
+ const previousStatus=state.row.status;
  const writes=state.writes.length;
  for(const path of ['regeneration-start','regeneration-ready']){
+  // Each endpoint must be tested in a state it would otherwise accept.
+  state.row.status=path==='regeneration-start'?'approved':'draft';
   const denied=await post(path,{mode:'image'});
   assert.equal(denied.status,409);
   assert.equal((await denied.json()).requires_platform_reconciliation,true);
  }
  assert.equal(state.writes.length,writes);
+ state.row.status=previousStatus;
 }
 state.deliveryHold=null;
 state.row.published_at='2026-10-21T01:00:00.000Z';
