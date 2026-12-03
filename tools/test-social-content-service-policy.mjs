@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {socialContentDraft,validateOutput} from '../src/social-content-draft.js';
+import {socialContentDraft,validateOutput,CONSUMER_LANGUAGE_GUIDANCE} from '../src/social-content-draft.js';
 
 const safe = {
   copy:'午後在家整理餐桌，倒一杯溫水，為忙碌的生活留下一點從容。仙加味陪你把漢方飲食文化融入每天的節奏。商品諮詢歡迎透過官方 LINE 聯繫。',
@@ -13,7 +13,7 @@ const input={topic:'午後在家整理餐桌',category:'生活',sceneBrief:safe.
 const request=(body)=>new Request('https://example.invalid/api/social-content/draft',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
 function fakeEnv(output){
  let calls=0;
- const env={XJW_SOCIAL_CONTENT_DRAFT_ENABLED:'true',XJW_AI_FREE_ACCOUNT_CONFIRMED:'true',AI:{run:async(_model,options)=>{calls++;assert.match(options.messages[0].content,/現代漢方生活品牌/);assert.match(options.messages[0].content,/不主動宣傳固定營業時間/);return {response:JSON.stringify(output)};}},DB:{prepare(){throw Error('preview must never touch D1');}}};
+ const env={XJW_SOCIAL_CONTENT_DRAFT_ENABLED:'true',XJW_AI_FREE_ACCOUNT_CONFIRMED:'true',AI:{run:async(_model,options)=>{calls++;assert.match(options.messages[0].content,/現代漢方生活品牌/);assert.ok(options.messages[0].content.includes(CONSUMER_LANGUAGE_GUIDANCE));assert.match(options.messages[0].content,/不主動宣傳固定營業時間/);return {response:JSON.stringify(output)};}},DB:{prepare(){throw Error('preview must never touch D1');}}};
  return {env,calls:()=>calls};
 }
 test('safe public brand and LINE service wording remains valid',()=>{assert.equal(validateOutput(safe,null),true);});
