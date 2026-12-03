@@ -5,7 +5,7 @@ import { publishedPlatformReceiptHold } from '../src/external-published-receipt-
 
 // Read-only production backlog. This is deliberately separate from the
 // missing-image draft queue: existing-but-rejected images must not be ignored.
-const REWORK_FLAGS = new Set(['needs_rework','needs_regeneration','rejected','low','missing']);
+const REWORK_FLAGS = new Set(['needs_review','needs_rework','needs_regeneration','rejected','low','missing']);
 const BLOCKED_STATUSES = new Set(['published','archived','manual_required']);
 const PRODUCT_TERMS = ['龜鹿飲30cc','龜鹿飲180cc','龜鹿膏','鹿茸粉','參仲四物飲','龜鹿活力飲','四珍寶','二珍寶','丹參','龜鹿膠','龜鹿湯塊','柒玄茶'];
 const WINDOW_ORDER = Object.freeze({evergreen:0,weather_dynamic:1,season_dynamic:2,year_end_window:3,new_year_window:4,lunar_new_year_window:5});
@@ -69,7 +69,7 @@ export function buildPlan(rows, sceneByPostId={}){
     });
   }
   items.sort((a,b)=>(WINDOW_ORDER[a.window]-WINDOW_ORDER[b.window])||
-    (a.priority==='urgent_hold'?-1:b.priority==='urgent_hold'?1:0)||
+    (({urgent_hold:0,review_backlog:1,draft_backlog:2}[a.priority])-({urgent_hold:0,review_backlog:1,draft_backlog:2}[b.priority]))||
     a.postId.localeCompare(b.postId));
   return {
     version:'2026-10-26-live-rework-v1',brand:'仙加味',
