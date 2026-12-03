@@ -50,4 +50,7 @@ must(JSON.stringify(contact)===JSON.stringify(data.currentSocialProfileAuthority
 must(contact.publicCompanyPhonePromotion===false&&contact.publicPersonalMobile===false,"一般公開客服不得顯示公司或私人電話");
 must(contact.retainLegallyRequiredContactInformation===true&&contact.retainInternalAndCustomerDeliveryContacts===true&&contact.preserveOriginalProductPackaging===true,"法定及內部聯絡資料不可刪除");
 must(contact.lineId===funnel.lineOA.id&&contact.lineUrl===funnel.lineOA.url,"官方LINE聯絡入口不一致");
-must(gb.latestTarget.phoneVisibilityVerification==="pending_manager_and_public_verification","Google商家不得冒稱電話已隱藏");
+const googleContact=JSON.parse(fs.readFileSync("config/social-profile-authority-current.json","utf8")).googleBusinessVerification;
+must(JSON.stringify(googleContact)===JSON.stringify(data.currentSocialProfileAuthority.googleBusinessVerification),"Google商家證據鏡像不一致");
+must(gb.latestTarget.phoneVisibilityVerification===googleContact.phoneVisibility,"Google商家電話驗證狀態不同步");
+if(googleContact.phoneVisibility==="manager_hidden_public_pending"){must(googleContact.contactEvidence?.phoneDisplay==="不公開顯示"&&googleContact.contactEvidence?.publicIndependentReadback===false,"不得將管理畫面冒稱公開驗收");}

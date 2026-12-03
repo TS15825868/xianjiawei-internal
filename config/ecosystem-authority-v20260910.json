@@ -239,7 +239,7 @@
       "policy": "舊觀察紀錄僅供稽核，不可作為後續公開設定依據；不自行設定未確認營業時間，不更改商家資格或標記停業。",
       "status": "manager_description_saved_website_pending_google_review",
       "phoneVisibility": "hidden_where_supported",
-      "phoneVisibilityVerification": "pending_manager_and_public_verification",
+      "phoneVisibilityVerification": "manager_hidden_public_pending",
       "phonePolicy": "優先使用平台隱藏電話顯示功能，保留驗證用號碼；不可替換為私人手機。未驗收不得標示已隱藏。"
     },
     "historicalObservationOnly": true
@@ -337,7 +337,17 @@
       "location": "pending_verification",
       "publicIndependentReadback": false,
       "maintenance": "不得重送已儲存說明或待審網站。",
-      "phoneVisibility": "pending_manager_and_public_verification"
+      "phoneVisibility": "manager_hidden_public_pending",
+      "contactEvidence": {
+        "date": "2026-12-03",
+        "source": "品牌擁有者提供的19:12 Google商家聯絡資訊管理畫面",
+        "phoneDisplay": "不公開顯示",
+        "website": "manager_visible_expected_url",
+        "facebookInstagram": "manager_visible_expected_urls",
+        "instantMessaging": "not_configured",
+        "publicIndependentReadback": false,
+        "maintenance": "不重送電話隱藏或已確認連結；只核對公開同步。保留既有地址，不推測其他頁籤狀態。"
+      }
     },
     "verifiedGroup": {
       "displayName": "仙加味",
