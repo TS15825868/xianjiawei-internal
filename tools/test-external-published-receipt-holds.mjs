@@ -66,3 +66,11 @@ test('archived historical copy blocks duplicate publication but not shared headi
  assert.ok(activeErrors.some(issue=>issue.includes('標題')));
  assert.ok(activeErrors.some(issue=>issue.includes('主圖')));
 });
+
+test('image queue includes needs_review and orders equal-priority work deterministically',()=>{
+ const rows=['b','a','c'].map((id,i)=>({id,status:i===2?'pending_review':'approved',title:'室內日常',image_quality_status:'needs_review'}));
+ const a=buildPlan(rows),b=buildPlan([...rows].reverse());
+ assert.deepEqual(a.items.map(x=>x.postId),['a','b','c']);
+ assert.deepEqual(a.items.map(x=>x.postId),b.items.map(x=>x.postId));
+ assert.equal(a.total,3);
+});

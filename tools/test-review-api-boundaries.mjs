@@ -45,7 +45,7 @@ const env={DB:{
   exec:async()=>({}),
   prepare(sql){return{
     args:[],bind(...args){this.args=args;return this},
-    async first(){if(sql.includes('FROM social_metricool_sync'))return state.externalLink;return sql.includes('social_post_review_gates')?state.review:state.row},
+    async first(){if(sql.includes('FROM social_publish_deliveries'))return state.deliveryHold||null;if(sql.includes('FROM social_metricool_sync'))return state.externalLink;return sql.includes('social_post_review_gates')?state.review:state.row},
     async all(){return{results:[]}},
     async run(){
       state.writes.push(sql);
@@ -174,6 +174,21 @@ for(const externalState of ['scheduled','awaiting_verification','unknown','publi
   assert.equal(state.writes.length,writes);
 }
 state.externalLink=null;
+for(const receipt of [{platform:'Facebook',status:'published'},{platform:'Instagram',status:'sending'},{platform:'Threads',status:'retry'}]){
+ state.deliveryHold=receipt;
+ const previousStatus=state.row.status;
+ const writes=state.writes.length;
+ for(const path of ['regeneration-start','regeneration-ready']){
+  // Each endpoint must be tested in a state it would otherwise accept.
+  state.row.status=path==='regeneration-start'?'approved':'draft';
+  const denied=await post(path,{mode:'image'});
+  assert.equal(denied.status,409);
+  assert.equal((await denied.json()).requires_platform_reconciliation,true);
+ }
+ assert.equal(state.writes.length,writes);
+ state.row.status=previousStatus;
+}
+state.deliveryHold=null;
 state.row.published_at='2026-10-21T01:00:00.000Z';
 const publishedWrites=state.writes.length;
 assert.equal((await post('regeneration-start',{mode:'image'})).status,409);
@@ -186,6 +201,9 @@ assert.equal((await post('regeneration-start',{mode:'image'})).status,409);
 assert.equal(state.row.status,'approved');
 assert.equal(state.writes.length,beforeCas+1);
 assert.match(state.writes.at(-1),/published_at IS NULL/);
+assert.match(state.writes.at(-1),/updated_at IS \?/);
+assert.match(state.writes.at(-1),/NOT EXISTS\(SELECT 1 FROM social_publish_deliveries/);
+assert.match(state.writes.at(-1),/NOT EXISTS\(SELECT 1 FROM social_metricool_sync/);
 state.casFail=false;
 assert.equal((await post('regeneration-start',{mode:'image'})).status,200);assert.equal(state.row.status,'draft');assert.equal(state.row.approved_by,null);assert.equal(state.row.scheduled_at,null);
 // A new image has not been uploaded yet: the old URL is still present,
