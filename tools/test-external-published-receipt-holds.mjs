@@ -74,3 +74,23 @@ test('image queue includes needs_review and orders equal-priority work determini
  assert.deepEqual(a.items.map(x=>x.postId),b.items.map(x=>x.postId));
  assert.equal(a.total,3);
 });
+
+
+test('Dec 1 Qing Shan procession external receipts hold both exact provider captions without inventing an ERP ID',()=>{
+ const copy="【艋舺青山王正日｜一代又一代的萬華記憶】\n\n小老闆和表哥、表姐一起看青山王遶境啦！\n\n從白天的燈籠隊伍、騎馬陣頭，到夜晚的神轎與鞭炮聲，熟悉的萬華街道充滿熱鬧的廟會氣氛。\n\n大人們熟悉的傳統，也慢慢成為孩子們的童年記憶。\n\n仙加味自1978年在萬華起家，四代家族傳承。這片土地的人情、信仰與生活文化，也是我們品牌故事的一部分。\n\n恭祝青山靈安尊王聖誕千秋，祈願大家平安順遂。\n\n仙加味｜補養，是一種節奏。\n\n#仙加味 #艋舺青山王 #青山宮 #正日遶境 #艋舺大拜拜 #萬華 #在地文化 #四代傳承";
+ const threads="【艋舺青山王正日｜一代又一代的萬華記憶】\n\n小老闆和表哥、表姐一起看青山王遶境啦！\n\n從白天的燈籠隊伍、騎馬陣頭，到夜晚的神轎與鞭炮聲，熟悉的萬華街道充滿熱鬧的廟會氣氛。\n\n大人們熟悉的傳統，也慢慢成為孩子們的童年記憶。\n\n仙加味自1978年在萬華起家，四代家族傳承。這片土地的人情、信仰與生活文化，也是我們品牌故事的一部分。\n\n恭祝青山靈安尊王聖誕千秋，祈願大家平安順遂。\n\n仙加味｜補養，是一種節奏。\n\n仙加味 #艋舺青山王 #青山宮 #正日遶境 #艋舺大拜拜 #萬華 #在地文化 #四代傳承";
+ for(const caption of [copy,threads,copy.replace(/\s+/gu,'')]){
+   for(const status of ['draft','pending_review','approved','scheduled']){
+     const row={id:'future-unmapped-id',status,copy:caption};
+     const before=JSON.stringify(row);
+     const hold=publishedPlatformReceiptHold(row);
+     assert.equal(hold?.metricoolId,448850371);
+     assert.equal(hold?.publishedDate,'2026-12-01');
+     assert.match(hold.reason,/禁止再排程/);
+     assert.doesNotMatch(hold.reason,/發布兩次/);
+     assert.equal(JSON.stringify(row),before);
+   }
+ }
+ assert.equal(publishedPlatformReceiptHold({id:'different',status:'draft',copy:'仙加味在萬華分享傳統飲食文化。'}),null);
+ for(const status of ['published','archived'])assert.equal(publishedPlatformReceiptHold({id:'historical',status,copy}),null);
+});
