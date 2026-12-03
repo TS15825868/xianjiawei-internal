@@ -99,9 +99,17 @@ export function validatePostImageMatch(body={}){
   if(/generated-v20260808-(?:priority1|preflight)/i.test(imageText)&&/\.svg(?:[?#]|$)/i.test(imageText))errors.push('圖片仍是已退回的舊候選SVG，請重新生成或換正式候選圖。');
   const mentioned=[...new Set(detectedIds(copyText,'copy'))];
   const imageIds=[...new Set(detectedIds(imageText,'image'))];
-  if(mentioned.length===1&&imageIds.length&&!imageIds.includes(mentioned[0])){
+  // Do not let matching alt text or source labels mask a clearly wrong product URL.
+  // Mixed-product and unnamed scene URLs still require the separate visual review.
+  let urlPath='';
+  try { urlPath=decodeURIComponent(new URL(String(body?.image_url||''),'https://example.invalid').pathname); } catch {}
+  const urlIds=detectedIds(urlPath,'image');
+  const altIds=detectedIds(body?.image_alt,'image');
+  const conflicts=[urlIds,altIds].filter(ids=>ids.length===1&&!ids.includes(mentioned[0]));
+  if(mentioned.length===1&&(conflicts.length||(imageIds.length&&!imageIds.includes(mentioned[0])))){
+    const conflictingIds=conflicts.length?[...new Set(conflicts.flat())]:imageIds;
     const expected=PRODUCTS.find(p=>p.id===mentioned[0])?.name||mentioned[0];
-    const actual=imageIds.map(id=>PRODUCTS.find(p=>p.id===id)?.name||id).join('、');
+    const actual=conflictingIds.map(id=>PRODUCTS.find(p=>p.id===id)?.name||id).join('、');
     errors.push(`圖文產品不匹配：文案主產品是「${expected}」，圖片資訊卻指向「${actual}」。`);
   }
   return [...new Set(errors)];
