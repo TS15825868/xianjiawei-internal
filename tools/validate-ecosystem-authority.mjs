@@ -44,3 +44,10 @@ if (gb.managementStatus === "verification_processing") {
 }
 
 console.log("PASS：仙加味主品牌、LINE OA導流、社群非交易、服務時間與Google最終名稱權威一致。");
+
+const contact=JSON.parse(fs.readFileSync("config/social-profile-authority-current.json","utf8")).publicContactPolicy;
+must(JSON.stringify(contact)===JSON.stringify(data.currentSocialProfileAuthority.publicContactPolicy),"聯絡政策母本不同步");
+must(contact.publicCompanyPhonePromotion===false&&contact.publicPersonalMobile===false,"一般公開客服不得顯示公司或私人電話");
+must(contact.retainLegallyRequiredContactInformation===true&&contact.retainInternalAndCustomerDeliveryContacts===true&&contact.preserveOriginalProductPackaging===true,"法定及內部聯絡資料不可刪除");
+must(contact.lineId===funnel.lineOA.id&&contact.lineUrl===funnel.lineOA.url,"官方LINE聯絡入口不一致");
+must(gb.latestTarget.phoneVisibilityVerification==="pending_manager_and_public_verification","Google商家不得冒稱電話已隱藏");

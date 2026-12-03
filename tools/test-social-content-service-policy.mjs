@@ -44,3 +44,13 @@ test('existing imported or manually edited drafts obey the same current public s
  }
  for(const text of ['在萬華工作桌整理筆記','商品諮詢、訂購及配送，歡迎透過官方 LINE 聯繫。','家族傳承的鹿角與熬膠工藝','仙加味商行｜統一編號：00702569'])assert.deepEqual(customerCopyErrors({...row,copy:text}),[]);
 });
+
+test('public phone promotion fails closed in generated and imported captions',async()=>{
+ const samples=['公司電話：02-2345-6789','客服電話：(02) 2345 6789','電洽 02 2345 6789','聯絡手機：0912-345-678','電話：０２－２３４５－６７８９','tel:+886223456789'];
+ for(const sample of samples){
+  for(const field of ['copy','sceneBrief','imageAlt'])assert.equal(validateOutput({...safe,[field]:safe[field]+' '+sample},null),false,field);
+  for(const field of ['title','headline','copy','image_alt'])assert.ok(customerCopyErrors({title:'仙加味日常',copy:safe.copy,[field]:sample}).some(x=>x.includes('電話導流')),field);
+  const {env,calls}=fakeEnv(safe);const res=await socialContentDraft(request({...input,topic:sample}),env,{authenticate:auth});assert.equal(res.status,422);assert.equal(calls(),0);
+ }
+ for(const text of ['商品諮詢請透過官方 LINE @762jybnm','請保留依法必要的商品標示與聯絡資訊','寄送資料請於官方 LINE 個別確認'])assert.deepEqual(customerCopyErrors({copy:text}),[]);
+});
