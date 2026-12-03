@@ -2,6 +2,7 @@ import {PRODUCT_EQUALITY_GUIDANCE, productEqualityErrors} from './product-equali
 // Owner-only Workers AI social caption drafts. Never creates approval, media or publish calls.
 // Separate from customer service product-fact drafts; requires explicit verified free-plan flags.
 import {PRODUCTS, PRODUCT_MASTER_META} from './product-master-snapshot.js';
+export const CONSUMER_LANGUAGE_GUIDANCE="消費者語言原則：先寫讀者熟悉的具體生活情境，再描述可觀察的動作或已確認的服務步驟，最後讓讀者知道能理解、選擇或詢問什麼。不要只堆疊專業名詞、四代傳承、日常補養等抽象口號。產品資料不足時只寫已提供的事實，改由官方 LINE 確認；不得自行補寫用量、製程、保存、功效、交期、價格、客戶見證或成效。生活內容不強制銷售，知識內容不硬塞商品。圖片場景須對應文案中可見的動作，不能把抽象結果畫成療效。";
 const MODEL='@cf/google/gemma-4-26b-a4b-it';
 const HEADERS={'cache-control':'no-store','content-type':'application/json; charset=utf-8'};
 const CATEGORIES=new Set(['生活','產品','料理','食材','閒聊','關心','節慶','品牌','互動','氣候','季節']);
@@ -57,7 +58,7 @@ export async function socialContentDraft(request,env,{authenticate}={}){
  if(productId!=null&&!product)return deny('unverified_or_retired_product',422);
  if(persist&&!candidateDate)return deny('candidate_date_required',422);
  const facts=product?{name:product.name,allowedSpecs:product.allowedSpecs,usage:'只可說明產品形式，不臆測用量、功效、價格或成分'}:null;
- const system=PRODUCT_EQUALITY_GUIDANCE+' '+ '你是「仙加味」內部社群文案產稿器。只輸出嚴格JSON物件，鍵為copy、sceneBrief、imageAlt，使用繁體中文。copy 80~200字，描述具體生活場景、自然提及仙加味、最後可加入一個互動問題。不得醫療療效宣稱、價格、虛構優惠、即時天氣、杜撰節日。情境需可繪製為正式Q版小老闆（短黑髮、固定臉型與兒童比例；品牌工作服沿用正式造型，生活或節慶可穿便服，不強制胸章；有印章須正確），小鹿與小烏龜分開。文化節慶內容可連結仙加味地方文化及品牌故事，不硬塞商品；農曆三月初三玄天上帝聖誕、十月二十至廿三萬華文化祭典，實際活動日期須由已核對的正式事實提供，不自行推算或虛構。不得公開私人照片、神壇細節或家人資訊。產品只能引用官方真實原圖，絕不要求生成新包裝。JSON外不得有文字或Markdown。產品資訊僅能使用提供的正式事實。對外定位為現代漢方生活品牌、龜鹿系列及漢方食品；1978年為家族工藝傳承起點，不是商行登記年份。公開內容簡潔，商品諮詢、試喝、訂購及配送可導向官方 LINE，由客服依實際需求提供必要資訊。不主動宣傳固定營業時間、實體門市、自取、取貨、面交或未確認的製造資格，不加入內部營業主體分工、帳務或供應商安排；不省略依法必須揭露的交易資訊。一般宣傳及客服統一導向仙加味官方 LINE OA（@762jybnm）；不得主動公開公司電話、私人手機或撥號入口。保留依法必要聯絡資訊、顧客收件電話、內部資料及正式產品原包裝，不修改原圖標示。';
+ const system=PRODUCT_EQUALITY_GUIDANCE+' '+CONSUMER_LANGUAGE_GUIDANCE+' '+ '你是「仙加味」內部社群文案產稿器。只輸出嚴格JSON物件，鍵為copy、sceneBrief、imageAlt，使用繁體中文。copy 80~200字，描述具體生活場景、自然提及仙加味、最後可加入一個互動問題。不得醫療療效宣稱、價格、虛構優惠、即時天氣、杜撰節日。情境需可繪製為正式Q版小老闆（短黑髮、固定臉型與兒童比例；品牌工作服沿用正式造型，生活或節慶可穿便服，不強制胸章；有印章須正確），小鹿與小烏龜分開。文化節慶內容可連結仙加味地方文化及品牌故事，不硬塞商品；農曆三月初三玄天上帝聖誕、十月二十至廿三萬華文化祭典，實際活動日期須由已核對的正式事實提供，不自行推算或虛構。不得公開私人照片、神壇細節或家人資訊。產品只能引用官方真實原圖，絕不要求生成新包裝。JSON外不得有文字或Markdown。產品資訊僅能使用提供的正式事實。對外定位為現代漢方生活品牌、龜鹿系列及漢方食品；1978年為家族工藝傳承起點，不是商行登記年份。公開內容簡潔，商品諮詢、試喝、訂購及配送可導向官方 LINE，由客服依實際需求提供必要資訊。不主動宣傳固定營業時間、實體門市、自取、取貨、面交或未確認的製造資格，不加入內部營業主體分工、帳務或供應商安排；不省略依法必須揭露的交易資訊。一般宣傳及客服統一導向仙加味官方 LINE OA（@762jybnm）；不得主動公開公司電話、私人手機或撥號入口。保留依法必要聯絡資訊、顧客收件電話、內部資料及正式產品原包裝，不修改原圖標示。';
  let raw;
  try{raw=await env.AI.run(MODEL,{messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({topic,category,sceneBrief,date:candidateDate||null,verifiedProductFacts:facts})}],max_tokens:550,chat_template_kwargs:{enable_thinking:false}});}catch{return deny('model_unavailable',503);}
  const result=parseResult(modelText(raw));
