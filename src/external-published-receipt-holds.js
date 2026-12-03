@@ -49,9 +49,30 @@ export const ALREADY_PUBLISHED_COPY_EVIDENCE=Object.freeze([{
 仙加味｜補養，是一種節奏。
 
 #仙加味 #颱風天注意安全 #平安最重要`
+},
+// Provider receipts cover a real external post even when no ERP ID can be established.
+{
+  "publicationDate": "2026-12-01",
+  "metricoolIds": [
+    448850371
+  ],
+  "facebook": [
+    "https://facebook.com/1475619177921633/posts/1559290142887869"
+  ],
+  "instagram": [
+    "https://www.instagram.com/p/DgZKnZUlCIu/"
+  ],
+  "threads": [
+    "https://www.threads.com/@xianjiawei.tw/post/DgZKwSniKZr"
+  ],
+  "copy": "【艋舺青山王正日｜一代又一代的萬華記憶】\n\n小老闆和表哥、表姐一起看青山王遶境啦！\n\n從白天的燈籠隊伍、騎馬陣頭，到夜晚的神轎與鞭炮聲，熟悉的萬華街道充滿熱鬧的廟會氣氛。\n\n大人們熟悉的傳統，也慢慢成為孩子們的童年記憶。\n\n仙加味自1978年在萬華起家，四代家族傳承。這片土地的人情、信仰與生活文化，也是我們品牌故事的一部分。\n\n恭祝青山靈安尊王聖誕千秋，祈願大家平安順遂。\n\n仙加味｜補養，是一種節奏。\n\n#仙加味 #艋舺青山王 #青山宮 #正日遶境 #艋舺大拜拜 #萬華 #在地文化 #四代傳承",
+  "copyVariants": [
+    "【艋舺青山王正日｜一代又一代的萬華記憶】\n\n小老闆和表哥、表姐一起看青山王遶境啦！\n\n從白天的燈籠隊伍、騎馬陣頭，到夜晚的神轎與鞭炮聲，熟悉的萬華街道充滿熱鬧的廟會氣氛。\n\n大人們熟悉的傳統，也慢慢成為孩子們的童年記憶。\n\n仙加味自1978年在萬華起家，四代家族傳承。這片土地的人情、信仰與生活文化，也是我們品牌故事的一部分。\n\n恭祝青山靈安尊王聖誕千秋，祈願大家平安順遂。\n\n仙加味｜補養，是一種節奏。\n\n仙加味 #艋舺青山王 #青山宮 #正日遶境 #艋舺大拜拜 #萬華 #在地文化 #四代傳承"
+  ],
+  "source": "2026-12-03 Metricool scheduled record providers PUBLISHED and three platform analytics captions; no ERP post ID mapping verified; mediaCount 9, actual child bytes and publication timestamps not independently verified"
 }]);
 const normalizePublishedCopy=value=>String(value??'').normalize('NFC').replace(/\s+/gu,'').trim();
-const publishedCopyNorms=new Map(ALREADY_PUBLISHED_COPY_EVIDENCE.map(record=>[normalizePublishedCopy(record.copy),record]));
+const publishedCopyNorms=new Map(ALREADY_PUBLISHED_COPY_EVIDENCE.flatMap(record=>[record.copy,...(record.copyVariants||[])].map(copy=>[normalizePublishedCopy(copy),record])));
 const byPost=new Map(PUBLISHED_PLATFORM_RECEIPTS.map(receipt=>[receipt.postId,receipt]));
 export function publishedPlatformReceiptHold(row){
   const id=String(row?.id||'').trim(),status=String(row?.status||'').trim();
@@ -66,6 +87,6 @@ export function publishedPlatformReceiptHold(row){
   const prior=publishedCopyNorms.get(normalizePublishedCopy(row?.copy));
   return prior?{
     id,metricoolId:prior.metricoolIds[0],publishedDate:prior.publicationDate,
-    reason:`這篇文案與已在三平台發布兩次的內容完全相同（Metricool ${prior.metricoolIds.join('／')}）；禁止再排程、重新生成或立即發布，請先進行重複發布對帳。`
+    reason:`這篇文案與已取得三平台發布回執的內容完全相同（Metricool ${prior.metricoolIds.join('／')}）；禁止再排程、重新生成或立即發布，請先進行重複發布對帳。`
   }:null;
 }
