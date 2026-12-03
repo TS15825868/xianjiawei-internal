@@ -71,7 +71,22 @@
     "zeroAIProduct": "任何生成式圖片階段一律不得要求AI畫出產品本體。產品貼文的生成階段只產生場景、角色、夥伴與不涉及產品識別的道具；產品本體最後只能以正式實物原圖／正式核准素材等比例置入。若AI意外生成類產品物件、瓶罐、鋁袋、盒裝、貼紙或任何可能被誤認為仙加味產品的物件，該圖直接判定不合格。",
     "sceneOnlyForProductPosts": "產品型貼文採兩段式：第一段生成『無產品』場景與角色；第二段以正式產品原圖後製置入。AI不得參與產品外觀生成、重繪、補畫、改色、風格化或透視猜測。",
     "sceneOnlyGenerationHardStop": "無產品貼文：生成階段不得出現任何產品、瓶、罐、袋、盒、包裝、標籤、展示牌、招牌、品牌字樣或可辨識文字；畫面只允許角色、夥伴、一般生活場景與非產品道具。若AI自行生成任何類產品或額外文字，整張直接作廢。產品貼文：生成階段同樣只產生無產品背景與角色，產品本體最後才以正式原圖等比例合成。",
-    "generatedImageAcceptance": "只有同時符合以下條件才算合格：零台興山產、零AI產品、零假包裝、零額外AI文字、角色與夥伴固定、單一情境、單篇單張高清、圖文一致。任一不符即作廢，不得送審、不得上傳貼文中心、不得拿去裁切或二次使用。"
+    "generatedImageAcceptance": "只有同時符合以下條件才算合格：零台興山產、零AI產品、零假包裝、零額外AI文字、角色與夥伴固定、單一情境、單篇單張高清、圖文一致。任一不符即作廢，不得送審、不得上傳貼文中心、不得拿去裁切或二次使用。",
+    "publicContactPolicy": {
+      "effectiveDate": "2026-12-03",
+      "primaryChannel": "仙加味官方 LINE OA",
+      "lineId": "@762jybnm",
+      "lineUrl": "https://lin.ee/sHZW7NkR",
+      "publicCompanyPhonePromotion": false,
+      "publicPersonalMobile": false,
+      "privateBusinessCardContactsRemain": true,
+      "retainLegallyRequiredContactInformation": true,
+      "retainInternalAndCustomerDeliveryContacts": true,
+      "preserveOriginalProductPackaging": true,
+      "publicServiceCopy": "商品諮詢、試喝、訂購、售後及合作洽詢，歡迎透過仙加味官方 LINE 聯繫。24 小時皆可留言，我們將依訊息順序回覆。",
+      "googleBusinessPhonePolicy": "優先使用平台隱藏電話顯示功能，保留驗證用號碼；不可替換為私人手機。未驗收不得標示已隱藏。",
+      "scope": "一般公開宣傳及客服入口；依法必要資訊另依實際交易、商品標示與法規保存，不做全域刪除。"
+    }
   },
   "culturalCalendar": {
     "timezone": "Asia/Taipei",
