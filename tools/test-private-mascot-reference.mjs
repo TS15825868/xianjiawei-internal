@@ -30,3 +30,36 @@ test('private read uses only exact hash key and rejects missing or damaged bytes
  assert.equal((await privateMascotReference(new Request(url+'?public=1'),env,{authenticate:owner})).status,404);
  assert.equal((await privateMascotReference(new Request('https://erp.example.test/media/mascot'),env,{authenticate:owner})).status,404);
 });
+
+import fs from 'node:fs';
+import vm from 'node:vm';
+const scope={module:{exports:{}},crypto,Uint8Array,Error,Array,Response};
+vm.runInNewContext(fs.readFileSync(new URL('../assets/js/private-mascot-owner-ui.js',import.meta.url),'utf8'),scope);
+const ui=scope.module.exports;
+test('owner UI never uploads without explicit confirmation and owner access',async()=>{
+ let calls=0;const reject=async()=>{calls++;return Response.json({role:'content',active:1});};
+ await assert.rejects(ui.importReference(reject,null,false));assert.equal(calls,0);
+ await assert.rejects(ui.importReference(reject,null,true));assert.equal(calls,1);
+ assert.equal(await ui.checkOwner(async()=>Response.json({role:'owner',active:1,maintenance_no_login:true})),false);
+});
+test('owner UI verifies byte-for-byte readback, never uses public media',async()=>{
+ const bytes=new Uint8Array([255,216,255,217]);const file=new File([bytes],'test.jpg',{type:'image/jpeg'});const checked=await ui.verifyOriginal(file);
+ const calls=[];const fetcher=async(path,options)=>{calls.push([path,options.method||'GET']);
+  if(path==='/api/me')return Response.json({role:'owner',active:1});
+  assert.equal(path,'/api/private-mascot-reference');assert.equal(options.cache,'no-store');
+  if(options.method==='POST'){assert.equal(options.headers['x-xjw-confirm-private-reference'],checked.sha256);return Response.json({code:'imported',public:false,publishable:false,sha256:checked.sha256,bytes:4},{status:201});}
+  return new Response(bytes,{headers:{'content-type':'image/jpeg'}});
+ };
+ assert.deepEqual(JSON.parse(JSON.stringify(await ui.importReference(fetcher,file,true))),{bytes:4,sha256:checked.sha256});
+ assert.deepEqual(calls,[['/api/me','GET'],['/api/private-mascot-reference','POST'],['/api/private-mascot-reference','GET']]);
+ const mismatch=async(path,options)=>path==='/api/me'||options.method==='POST'?fetcher(path,options):new Response(new Uint8Array([255,216,255,0]),{headers:{'content-type':'image/jpeg'}});
+ await assert.rejects(ui.importReference(mismatch,file,true),/回讀尚未驗證/);
+});
+test('publishing panel retains review boundaries and current product policy',()=>{
+ const page=fs.readFileSync(new URL('../publishing.html',import.meta.url),'utf8');
+ assert.match(page,/private-mascot-controls" hidden/);
+ assert.match(page,/private-mascot-import" disabled/);
+ assert.match(page,/private-mascot-owner-ui\.js/);
+ assert.match(page,/自製龜鹿膠及龜鹿湯塊已退出現行銷售推薦/);
+ assert.doesNotMatch(page,/正式公開主產品：[^。]*龜鹿湯塊/);
+});
