@@ -63,3 +63,8 @@ test('publishing panel retains review boundaries and current product policy',()=
  assert.match(page,/自製龜鹿膠及龜鹿湯塊已退出現行銷售推薦/);
  assert.doesNotMatch(page,/正式公開主產品：[^。]*龜鹿湯塊/);
 });
+
+test('private reference UI is included in the actual static deployment bundle',()=>{
+ const pkg=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+ assert.ok(pkg.scripts['build:static'].includes('cp assets/js/private-mascot-owner-ui.js dist/assets/js/private-mascot-owner-ui.js'));
+});
