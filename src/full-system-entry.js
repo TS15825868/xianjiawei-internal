@@ -6,6 +6,7 @@ import publishingApp from './publishing-content-audit-entry.js';
 import productionApp,{verifyFastAccess} from './production-entry.js';
 import {socialAiDraft} from './social-ai-draft.js';
 import {socialContentDraft} from './social-content-draft.js';
+import {privateMascotReference,mascotReferencePath} from './private-mascot-reference.js';
 import {collectMetaHistoryOnce} from './meta-history-readonly.js';
 import {collectNativeBrandRouteOnce} from './meta-native-readiness-audit.js';
 import {aiOperationsReadiness} from './ai-operations-readiness.js';
@@ -228,6 +229,7 @@ export default{
     if(path===managementPath && !maintenance)return businessInquiryManagement(request,env,verifyFastAccess);
     if(path==='/api/internal/business-inquiries')return businessInquiryIntake(request,env);
     if(path===acquisitionPath){if(maintenance)return maintenanceLocked(path,{privateRead:true});return acquisitionDataReadiness(request,env,{authenticate:verifyFastAccess});}
+    if(path===mascotReferencePath){if(maintenance)return maintenanceLocked(path,{privateRead:true});return privateMascotReference(request,env,{authenticate:verifyFastAccess});}
     if(path==='/api/ai-ops/readiness')return aiOperationsReadiness(request,env,{authenticate:verifyFastAccess});
     if(path==='/api/line-handoff'||path.startsWith('/api/line-handoff/'))return lineHandoffApi(request,env,{authenticate:verifyFastAccess});
     if(path==='/api/social-ai/draft')return socialAiDraft(request,env,{authenticate:verifyFastAccess});
