@@ -31,6 +31,8 @@ permissions:
 
 concurrency:
   group: xianjiawei-conversation-draft-sync-${{ github.ref }}
+  # Preserve per-push deltas when multiple topic edits arrive during a sync.
+  queue: max
   cancel-in-progress: false
 
 jobs:

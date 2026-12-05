@@ -87,7 +87,7 @@ export function verifyResults(raw,ids){
 export async function assertDailyD1Budget({account,token,fetcher=fetch,now=new Date()}={}){
   if(!/^[a-f0-9]{32}$/.test(String(account??''))||!token)throw new Error('缺少 Cloudflare 帳戶分析權限或憑證；未連線正式 D1。');
   const day=now.toISOString().slice(0,10);
-  const query='query D1DraftDailyUsage($account: String!, $day: Date!) { viewer { accounts(filter: {accountTag: $account}) { d1AnalyticsAdaptiveGroups(limit: 2, filter: {date_geq: $day, date_leq: $day}) { sum { rowsRead rowsWritten } } } } }';
+  const query='query D1DraftDailyUsage($account: string!, $day: Date!) { viewer { accounts(filter: {accountTag: $account}) { d1AnalyticsAdaptiveGroups(limit: 2, filter: {date_geq: $day, date_leq: $day}) { sum { rowsRead rowsWritten } } } } }';
   const response=await fetcher('https://api.cloudflare.com/client/v4/graphql',{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
     headers:{'content-type':'application/json',authorization:'Bearer '+token},

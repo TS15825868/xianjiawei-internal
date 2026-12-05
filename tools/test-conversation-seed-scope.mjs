@@ -42,6 +42,7 @@ test('quota fails closed when analytics are absent, inaccessible, high, or ambig
     const request=JSON.parse(init.body);
     assert.deepEqual(request.variables,{account,day:'2026-12-05'});
     assert.doesNotMatch(request.query,/databaseId/);
+    assert.match(request.query,/\$account: string!/);
     return {ok,json:async()=>payload};
   };
   const f=(payload,ok=true)=>assertDailyD1Budget({account,token:'fixture',now,fetcher:makeFetch(payload,ok)});
@@ -57,5 +58,7 @@ test('production trigger is limited to bank changes and both access steps depend
   assert.doesNotMatch(push,/sync-conversation|\.mjs/);
   assert.equal((workflow.match(/github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main' && steps\.plan\.outputs\.actionable == 'true'/g)||[]).length,4);
   assert.doesNotMatch(workflow,/SELECT COUNT|id LIKE|active<40/);
+  assert.match(workflow,/\n  queue: max\n/);
+  assert.match(workflow,/\n  cancel-in-progress: false\n/);
   assert.match(workflow,/if grep -qE[^\n]+; then[\s\S]*?exit 1[\s\S]*?test "\$\?" -eq 1/);
 });
