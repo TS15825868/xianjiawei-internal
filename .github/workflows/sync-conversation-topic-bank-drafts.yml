@@ -2,60 +2,116 @@ name: 仙加味輕鬆互動題庫同步到貼文中心
 
 on:
   workflow_dispatch:
+    inputs:
+      base_sha:
+        description: "較早的正式 main 完整提交 SHA；只會同步此版本後新增或有實際修改的題目"
+        type: string
+        required: true
+      topic_ids:
+        description: "選填：逗號分隔的精確 XJW-CONV ID；用於重試部分已證實差異（最多 10 項）"
+        type: string
+        required: false
   push:
     branches: [main]
     paths:
       - 'assets/data/social-conversation-topic-bank-current.json'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'assets/data/social-conversation-topic-bank-current.json'
       - 'tools/build-conversation-draft-seed.mjs'
+      - 'tools/conversation-seed-scope.mjs'
+      - 'tools/test-conversation-seed-scope.mjs'
       - '.github/workflows/sync-conversation-topic-bank-drafts.yml'
+      - 'tools/test-conversation-seed-sqlite.mjs'
+      - 'docs/conversation-seed-protected-dedupe-indexes.sql'
 
 permissions:
   contents: read
 
 concurrency:
-  group: xianjiawei-conversation-draft-sync
-  cancel-in-progress: true
+  group: xianjiawei-conversation-draft-sync-${{ github.ref }}
+  # Preserve per-push deltas when multiple topic edits arrive during a sync.
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Require Cloudflare D1 credentials
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-      - name: Validate current topic bank
+      - name: Validate current bank and exercise the scope guard offline
         run: |
           node tools/validate-social-conversation-topic-bank.mjs
           node --check tools/build-conversation-draft-seed.mjs
-      - name: Build safe draft SQL
-        run: |
-          node tools/build-conversation-draft-seed.mjs > /tmp/conversation-drafts.sql
-          test -s /tmp/conversation-drafts.sql
-          ! grep -q '柒玄茶\|龜鹿調飲粉' /tmp/conversation-drafts.sql
-      - name: Sync drafts to remote D1
-        run: npx wrangler d1 execute xianjiawei-internal-db --remote --file=/tmp/conversation-drafts.sql
-      - name: Verify visible drafts and Threads coverage
+          node --test tools/test-conversation-seed-scope.mjs tools/test-conversation-seed-sqlite.mjs
+      - name: Plan exact eligible topic changes, without D1
+        id: plan
+        env:
+          BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          TOPIC_IDS: ${{ inputs.topic_ids }}
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler d1 execute xianjiawei-internal-db --remote --json --command "SELECT COUNT(*) AS active_count, SUM(CASE WHEN LOWER(platforms_json) LIKE '%threads%' THEN 1 ELSE 0 END) AS threads_count, SUM(CASE WHEN status<>'published' AND instr(copy,char(92)||'n')>0 THEN 1 ELSE 0 END) AS literal_newline_count FROM social_posts WHERE id LIKE 'XJW-CONV-%' AND status<>'archived';" > /tmp/verify.json
-          node - <<'NODE'
-          const fs=require('fs');
-          const data=JSON.parse(fs.readFileSync('/tmp/verify.json','utf8'));
-          const row=(Array.isArray(data)?data[0]?.results:data?.results)?.[0];
-          if(!row)throw Error('D1 驗證未回傳有效的資料列');
-          const active=Number(row.active_count),threads=Number(row.threads_count),literal=Number(row.literal_newline_count);
-          if(!Number.isSafeInteger(active)||active<40)throw Error('可見草稿不足或回傳不合法：'+row.active_count);
-          if(!Number.isSafeInteger(threads)||threads!==active)throw Error('Threads 覆蓋不完整：threads='+threads+' active='+active);
-          if(!Number.isSafeInteger(literal)||literal!==0)throw Error('D1仍有字面\\n：'+row.literal_newline_count);
-          console.log('PASS conversation drafts='+active+', Threads='+threads+', literalNewlines='+literal);
-          NODE
+          [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          git show "$BASE_SHA:assets/data/social-conversation-topic-bank-current.json" > "$RUNNER_TEMP/previous-conversation-bank.json"
+          plan_args=(--previous "$RUNNER_TEMP/previous-conversation-bank.json" --plan "$RUNNER_TEMP/conversation-plan.json")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$TOPIC_IDS" ]]; then
+            plan_args+=(--only-ids "$TOPIC_IDS")
+          fi
+          node tools/build-conversation-draft-seed.mjs "${plan_args[@]}" > "$RUNNER_TEMP/conversation-drafts.sql"
+          if test -s "$RUNNER_TEMP/conversation-drafts.sql"; then
+            if grep -qE '柒玄茶|龜鹿調飲粉' "$RUNNER_TEMP/conversation-drafts.sql"; then
+              echo '候選 SQL 含不得公開的詞；未執行正式同步。' >&2
+              exit 1
+            else
+              test "$?" -eq 1
+            fi
+            echo 'actionable=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'actionable=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install existing pinned database CLI for an actionable main run
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.plan.outputs.actionable == 'true'
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Check current account-wide D1 usage before any SQL
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.plan.outputs.actionable == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_ACCOUNT_ANALYTICS_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node tools/conversation-seed-scope.mjs budget
+      - name: Compile and verify bounded protected title and copy lookups
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.plan.outputs.actionable == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node tools/conversation-seed-scope.mjs print-dedupe-plan > "$RUNNER_TEMP/conversation-explain.sql"
+          npx --no-install wrangler d1 execute xianjiawei-internal-db --remote --json --command "$(cat "$RUNNER_TEMP/conversation-explain.sql")" > "$RUNNER_TEMP/conversation-explain-results.json"
+          node tools/conversation-seed-scope.mjs check-dedupe-plan "$RUNNER_TEMP/conversation-explain-results.json"
+      - name: Apply only planned draft IDs and verify by exact key
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.plan.outputs.actionable == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node tools/conversation-seed-scope.mjs print-verify "$RUNNER_TEMP/conversation-plan.json" > "$RUNNER_TEMP/conversation-verify.sql"
+          npx --no-install wrangler d1 execute xianjiawei-internal-db --remote --file="$RUNNER_TEMP/conversation-drafts.sql"
+          npx --no-install wrangler d1 execute xianjiawei-internal-db --remote --json --command "$(cat "$RUNNER_TEMP/conversation-verify.sql")" > "$RUNNER_TEMP/conversation-verify-results.json"
+          node tools/conversation-seed-scope.mjs check-verify "$RUNNER_TEMP/conversation-plan.json" "$RUNNER_TEMP/conversation-verify-results.json"
