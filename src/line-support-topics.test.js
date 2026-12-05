@@ -31,7 +31,8 @@ test('ERP support read is owner/admin only and fails closed before upstream requ
 test('ERP sends the exact LINE HMAC envelope and returns only aggregate fields',async()=>{
   const nonces=[];
   const fetcher=async(url,opts)=>{
-    assert.equal(url.href,'https://ts-line.onrender.com/internal/erp/line-support-topics');
+    assert.equal(url,'https://ts-line.onrender.com/internal/erp/line-support-topics');
+    assert.equal(opts.signal.aborted,false);
     assert.equal(opts.redirect,'error');
     const ts=opts.headers['x-xjw-timestamp'];
     const nonce=opts.headers['x-xjw-nonce'];
@@ -138,4 +139,19 @@ test('Only an authenticated operator gets a bounded bridge failure reason, no up
     assert.equal(r.status,503);
     assert.deepEqual(await r.json(),{code:'support_store_unavailable',reason});
   }
+});
+
+
+test('Default bridge fetch keeps the Workers global receiver and uses an abort signal',async()=>{
+  const original=globalThis.fetch;
+  globalThis.fetch=function(url,opts){
+    assert.equal(this,globalThis);
+    assert.equal(url,'https://ts-line.onrender.com/internal/erp/line-support-topics');
+    assert.equal(opts.signal.aborted,false);
+    return Promise.resolve(Response.json({topics:[]}));
+  };
+  try {assert.equal((await lineSupportTopics(request(),env,{authenticate:owner})).status,200);}
+  finally{globalThis.fetch=original;}
+  const failure=await lineSupportTopics(request(),env,{authenticate:owner,fetcher:async()=>{throw Error('network');}});
+  assert.deepEqual(await failure.json(),{code:'support_store_unavailable',reason:'bridge_transport'});
 });
