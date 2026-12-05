@@ -471,7 +471,20 @@
       "requiresTaiwanRegulatoryReview": false,
       "imageUrl": "",
       "imageAlt": "",
-      "imageMode": "none"
+      "imageMode": "none",
+      "researchBrief": {
+        "angle": "以食品包裝容量可以分幾次、開封後可以放多久是兩個不同問題切入；沿用既有029，不另建重複題。",
+        "draft": "買回家的食品，份量與保存期限是兩件不同的事。\n\n一盒有幾份，可以依每次使用量估算；開封後如何保存，則要看原包裝說明及食品種類。即使份量還沒用完，也不表示可以一直放著。\n\n第一次接觸不熟悉的食品，可先少量嘗試；如果是適合沖泡的食品，依食用說明調整水量與口感。\n\n仙加味｜補養，是一種節奏。",
+        "imageRequirements": "原創4:5知識圖，示意未開封標示、開封日期及分次取用；不畫不存在商品、不套用未證實保存天數、不使用外部原圖。正式配圖及歷史去重待驗收。",
+        "verification": "食藥署食品標示頁全文核對；食安週報2025/08/01冷藏即食雞胸肉文章全文核對，僅支持該類冷藏食品開封儘速食用及依標示、選擇小包裝的原則，不把其24小時條件套用其他產品。2026年食藥署開封食品保存摘要可見但全文讀取失敗，不能作精確保存期限證據。首次少量與調整水量為業主食品口感原則，限適合食用及沖泡食品，非醫療或通用食用量。仍需完整配圖、歷史去重及人工審核。",
+        "reviewStatus": "research_draft_not_approved",
+        "sourceReceipt": "docs/content-research/food-use-and-storage-research-20261205.json",
+        "sourceIds": [
+          "tfda-label-article28",
+          "tfda-ready-food-1037",
+          "tfda-opened-food-summary"
+        ]
+      }
     },
     {
       "id": "hanfang-knowledge-030",
@@ -878,6 +891,20 @@
       "rule": "食品廣告依品名、文字、圖像、影音及其他訊息整體表現判斷；不得不實、誇張、易生誤解或宣稱醫療效能；涉及中藥材效能亦列為醫療效能認定情形。",
       "checkedDate": "2026-11-30"
     },
-    "ugcAndCompetitorReferences": "網路蒐集資料只作選題、事實查證與風格參考，不複製他人照片、影音、文案或不實功效。引用來源須可追溯，與品牌自有商品資訊分開。 2026-11-30補充：使用者允許蒐集公開網路及社群資料（Facebook、Instagram、Threads、TikTok、YouTube、公開論壇及搜尋引擎）；只存可追溯網址、查閱日期、可核實摘要、內容形式及權利狀態。未能讀取或需登入的資料不假稱已查證；不繞過存取限制、不蒐集非必要個資。實際互動數字僅在可讀取且有日期時紀錄。"
+    "ugcAndCompetitorReferences": "網路蒐集資料只作選題、事實查證與風格參考，不複製他人照片、影音、文案或不實功效。引用來源須可追溯，與品牌自有商品資訊分開。 2026-11-30補充：使用者允許蒐集公開網路及社群資料（Facebook、Instagram、Threads、TikTok、YouTube、公開論壇及搜尋引擎）；只存可追溯網址、查閱日期、可核實摘要、內容形式及權利狀態。未能讀取或需登入的資料不假稱已查證；不繞過存取限制、不蒐集非必要個資。實際互動數字僅在可讀取且有日期時紀錄。",
+    "practicalFoodUse": "所有食補、養生、漢方食品、茶飲、湯品與料理題目，依實際問題適用補齊一般食用份量、首次少量、沖泡水量及濃淡、步驟／時間／溫度、食用次數／可用天數及保存與注意事項。不得將口感濃淡等同食用效果，不將所有食材套用單一份量或沖泡比例。以包裝標示、正式商品資料或可信食品來源為準，未知數據不猜；次數與天數必須標明容量、每次量、頻率及試算條件，與開封保存期限分開。藥品與非食品原料不得套用一般食品食用方式，特殊族群、用藥、疾病或身體不適不提供自行加量或個別食療建議。知識分享不必每篇販售商品，不宣稱療效；不得因此啟用未驗收發布。",
+    "practicalFoodUseReviewFields": [
+      "foodCategoryAndSource",
+      "firstTastePortion",
+      "verifiedServingOrRecipeYield",
+      "waterOrLiquidVolume",
+      "tasteAdjustment",
+      "preparationTimeAndTemperature",
+      "calculatedServingsAndDuration",
+      "unopenedAndOpenedStorage",
+      "foodSafetyAndAudienceLimitations",
+      "sourceAndUncertainty"
+    ],
+    "practicalFoodUseApplicability": "每題按適用性檢查；非料理或非食品題可標不適用；沒有可靠資料時標待核對，不為填欄而捏造。歷史待審、已發布及新候選都按本規範巡檢，不修改已發布紀錄或直接重發。"
   }
 }
