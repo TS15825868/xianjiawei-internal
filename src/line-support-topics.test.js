@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { lineSupportKnowledge } from './line-support-knowledge.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
@@ -52,4 +55,65 @@ test('upstream error and malformed data never become a successful empty result',
     assert.equal(res.status,503);
     assert.deepEqual(await res.json(),{code:'support_store_unavailable'});
   }
+});
+
+
+const knowledgeUrl='https://erp.example.invalid/api/line-support-knowledge?category=shipping';
+const operator=(role='owner',active=1,email=' Reviewer@Example.invalid ')=>async()=>({role,active,email});
+const knowledgePost=(payload,origin='https://erp.example.invalid')=>new Request(knowledgeUrl,{
+  method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(payload)
+});
+
+test('knowledge review rejects unauthorized access and cross-origin writes before D1',async()=>{
+  const noDb={get DB(){assert.fail('unexpected database access');}};
+  const save={action:'save',revision:0,question:'Question',answer:'Answer'};
+  for(const [req,auth,status,code] of [
+    [new Request(knowledgeUrl),async()=>{throw Error('not authenticated')},401,'access_required'],
+    [new Request(knowledgeUrl),operator('staff'),403,'role_denied'],
+    [new Request(knowledgeUrl),operator('admin',0),403,'role_denied'],
+    [knowledgePost(save,'https://other.example.invalid'),operator(),403,'same_origin_json_required'],
+    [knowledgePost(save),operator('admin',1,''),403,'operator_identity_unavailable'],
+    [knowledgePost({...save,answer:'x'.repeat(9000)}),operator(),413,'body_too_large']
+  ]){
+    const response=await lineSupportKnowledge(req,noDb,auth);
+    assert.equal(response.status,status);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.deepEqual(await response.json(),{code});
+  }
+});
+
+test('knowledge review persists atomic revisions and operator audit in isolated SQLite',async(t)=>{
+  const sqlite=new DatabaseSync(':memory:');
+  t.after(()=>sqlite.close());
+  sqlite.exec(readFileSync(new URL('../docs/cloudflare-line-support-knowledge-schema.sql',import.meta.url),'utf8'));
+  const env={DB:{prepare(sql){const statement=sqlite.prepare(sql);return {
+    bind(...args){return {first:async()=>statement.get(...args),all:async()=>({results:statement.all(...args)})};}
+  };}}};
+  const decline=operator('admin',1,'returner@example.invalid');
+  const call=(data,auth=operator())=>lineSupportKnowledge(knowledgePost(data),env,auth);
+  const put=(revision,question,answer)=>call({action:'save',revision,question,answer});
+  const expect=async(pending,status,json)=>{
+    const response=await pending;
+    assert.equal(response.status,status);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.deepEqual(await response.json(),json);
+  };
+  await expect(put(0,' Where does it ship? ',' Check options. '),201,{revision:1,state:'draft'});
+  await expect(put(0,'Stale writer','Ignore'),409,{code:'revision_conflict'});
+  await expect(call({action:'return',revision:1},decline),201,{revision:2,state:'returned'});
+  await expect(call({action:'approve',revision:1}),409,{code:'revision_conflict'});
+  await expect(call({action:'approve',revision:2}),409,{code:'revision_conflict'});
+  await expect(put(2,'Where does it ship?','Updated options.'),201,{revision:3,state:'draft'});
+  await expect(call({action:'approve',revision:3}),201,{revision:4,state:'approved'});
+  await expect(call({action:'return',revision:4},decline),409,{code:'revision_conflict'});
+  const response=await lineSupportKnowledge(new Request(knowledgeUrl),env,operator());
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.deepEqual(data.versions.map(({state,revision,question,answer,actor})=>[state,revision,question,answer,actor]),[
+    ['approved',4,'Where does it ship?','Updated options.','reviewer@example.invalid'],
+    ['draft',3,'Where does it ship?','Updated options.','reviewer@example.invalid'],
+    ['returned',2,'Where does it ship?','Check options.','returner@example.invalid'],
+    ['draft',1,'Where does it ship?','Check options.','reviewer@example.invalid']
+  ]);
+  assert.ok(data.versions.every(row=>Number.isFinite(Date.parse(row.changed_at))));
 });
