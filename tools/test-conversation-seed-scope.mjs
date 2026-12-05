@@ -57,4 +57,5 @@ test('production trigger is limited to bank changes and both access steps depend
   assert.doesNotMatch(push,/sync-conversation|\.mjs/);
   assert.equal((workflow.match(/github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main' && steps\.plan\.outputs\.actionable == 'true'/g)||[]).length,4);
   assert.doesNotMatch(workflow,/SELECT COUNT|id LIKE|active<40/);
+  assert.match(workflow,/if grep -qE[^\n]+; then[\s\S]*?exit 1[\s\S]*?test "\$\?" -eq 1/);
 });

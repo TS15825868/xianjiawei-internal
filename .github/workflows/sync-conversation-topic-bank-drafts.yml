@@ -67,7 +67,12 @@ jobs:
           fi
           node tools/build-conversation-draft-seed.mjs "${plan_args[@]}" > "$RUNNER_TEMP/conversation-drafts.sql"
           if test -s "$RUNNER_TEMP/conversation-drafts.sql"; then
-            ! grep -q '柒玄茶\|龜鹿調飲粉' "$RUNNER_TEMP/conversation-drafts.sql"
+            if grep -qE '柒玄茶|龜鹿調飲粉' "$RUNNER_TEMP/conversation-drafts.sql"; then
+              echo '候選 SQL 含不得公開的詞；未執行正式同步。' >&2
+              exit 1
+            else
+              test "$?" -eq 1
+            fi
             echo 'actionable=true' >> "$GITHUB_OUTPUT"
           else
             echo 'actionable=false' >> "$GITHUB_OUTPUT"
