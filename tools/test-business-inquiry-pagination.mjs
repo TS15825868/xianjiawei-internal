@@ -107,3 +107,15 @@ test("rejects a malformed page before appending any record", async () => {
   assert.equal(h.more.textContent, "重試載入");
   assert.equal(h.more.hidden, false);
 });
+
+test("does not retain private cards when Access redirects a page request", async () => {
+  const h = build();
+  h.requests[0].resolve(ready(items("A"), 50));
+  await flush();
+  h.more.fire("click");
+  h.requests[1].resolve({ ok: true, redirected: true, json: async () => { throw Error("Access login page"); } });
+  await flush();
+  assert.equal(h.results.childElementCount, 0);
+  assert.equal(h.more.hidden, true);
+  assert.match(h.message.textContent, /請登入/);
+});
