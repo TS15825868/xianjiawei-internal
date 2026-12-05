@@ -115,7 +115,11 @@
     if(!item)return;
     if(!spec.value.trim())spec.value=item.spec;
     if(ingredients&&!ingredients.value.trim())ingredients.value=item.ingredients.join('、');
-    if(item.usagePrimary&&usage&&!usage.value.trim())usage.value=item.id==='guilu-gao'?`${item.usagePrimary}；初次可先從半匙開始；可直接取用或以約100～300mL溫熱水化開。`:item.usagePrimary;
+    if(usage&&!usage.value.trim()){
+      const lines=[item.usagePrimary,...(Array.isArray(item.usage)?item.usage:[])];
+      usage.value=lines.map(line=>String(line||'').trim()).filter(Boolean)
+        .reduce((parts,line)=>parts.some(part=>part.includes(line))?parts:[...parts,line],[]).join('；');
+    }
   }
   function enforceProductImageDisplay(root=document){
     root.querySelectorAll?.('img[data-product-id],img[data-product]').forEach(img=>{
