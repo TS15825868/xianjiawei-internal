@@ -1,50 +1,211 @@
-name: 仙加味 AI 客服核心安全測試（免建置）
+# Temporary maintenance branch only; never merge this overlay.
+name: ERP LINE bridge Cloudflare stage only
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/ai-comment-core-safety-tests.yml'
-      - 'n8n-runtime/**'
-      - 'docs/n8n/06-instagram-api-preflight-readonly.json'
-      - 'docs/n8n/07-instagram-comments-readonly.json'
-      - '.github/workflows/n8n-readonly-monitor-scheduler.yml'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Read-only by default; stage writes a new inactive version only
+        type: choice
+        options: [read-only, stage]
+        default: read-only
+        required: true
+      expected_baseline_fingerprint:
+        description: Paste the non-secret baseline fingerprint from the successful read-only run (stage only)
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
-  group: xjw-ai-comment-core-safety
-  cancel-in-progress: true
+  group: xjw-line-bridge-cloudflare-stage
+  cancel-in-progress: false
 jobs:
-  safety-tests:
+  preflight:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'TS15825868/xianjiawei-internal' && github.ref == 'refs/heads/ops/line-bridge-staging-20261205' && github.actor == 'TS15825868' && github.triggering_actor == 'TS15825868' && inputs.mode == 'read-only' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - name: Node 22
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '22'
-      - name: Verify zero-network comment, ledger, TLS and webhook logic
+          package-manager-cache: false
+      - name: Read exact Cloudflare Worker baseline only
         shell: bash
-        run: |
-          set -euo pipefail
-          node --test \
-            n8n-runtime/account-allowlist.test.cjs \
-            n8n-runtime/comment-policy.test.cjs \
-            n8n-runtime/comment-pg-store.test.cjs \
-            n8n-runtime/comment-send-store.test.cjs \
-            n8n-runtime/comment-sender.test.cjs \
-            n8n-runtime/comment-automation.test.cjs \
-            n8n-runtime/comment-inbox-processor.test.cjs \
-            n8n-runtime/comment-erp-view.test.cjs \
-            n8n-runtime/comment-meta-history.test.cjs \
-            n8n-runtime/comment-meta-replies.test.cjs \
-            n8n-runtime/comment-meta-pages.test.cjs \
-            n8n-runtime/comment-workflow.test.cjs \
-            n8n-runtime/instagram-readonly-workflow.test.cjs \
-            n8n-runtime/social-receipt-handler.test.mjs \
-            n8n-runtime/monitor-parallel-fallback.test.cjs \
-            n8n-runtime/reconcile-monitors.test.cjs \
-            n8n-runtime/smoke-readonly.test.cjs \
-            n8n-runtime/social-tls-preflight.test.mjs \
-            n8n-runtime/social-webhook.test.mjs \
-            n8n-runtime/start-low-memory.test.cjs
+        env:
+          BRIDGE_RUN_MODE: read-only
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: &bridge_verifier |
+          set -eu
+          node --input-type=module <<'XJW_NODE'
+          import { createHash } from "node:crypto";
+          import { readFileSync } from "node:fs";
+          import { spawnSync } from "node:child_process";
+          
+          const WORKER="xianjiawei-internal";
+          const ORIGIN="https://ts-line.onrender.com";
+          const NAMES=["LINE_SUPPORT_BRIDGE_SECRET","LINE_SUPPORT_RENDER_URL"];
+          const ID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+          const DIGEST=/^[0-9a-f]{64}$/;
+          const pinned="6f3180b0d75e183f51b9307bc1a1e50f284889c2d82629f7fb924844cc859657";
+          const hash=value=>createHash("sha256").update(value).digest("hex");
+          class Hold extends Error {}
+          function need(condition,reason){if(!condition)throw new Hold(reason)}
+          const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==="object"?
+            Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+          const encode=value=>JSON.stringify(canonical(value));
+          function bindingsByName(data){
+            need(Array.isArray(data)&&data.length>0,"BINDING_INVENTORY_UNAVAILABLE");
+            const map=new Map();
+            for(const b of data){
+              need(b&&typeof b.name==="string"&&b.name&&typeof b.type==="string"&&!map.has(b.name),"INVALID_BINDING_INVENTORY");
+              map.set(b.name,b);
+            }
+            return map;
+          }
+          function phase(deploy,items){
+            const v=deploy?.versions;
+            need(ID.test(deploy?.id??"")&&Array.isArray(v)&&v.length===1&&
+              ID.test(v[0].version_id??"")&&v[0].percentage===100,"LIVE_DEPLOYMENT_NOT_SINGLE_100_PERCENT");
+            need(Array.isArray(items)&&ID.test(items[0]?.id??""),"LATEST_VERSION_UNKNOWN");
+            return {deploy:deploy.id,live:v[0].version_id,latest:items[0].id};
+          }
+          function fingerprint(baseline,bindings,code){
+            const names=[...bindings].map(([name,b])=>[name,b.type]).sort(([a],[b])=>a.localeCompare(b));
+            return hash(encode({deploy:baseline.deploy,live:baseline.live,names,code}));
+          }
+          function before(phase,inventory){
+            need(phase.live===phase.latest,"LATEST_NOT_LIVE_NO_STAGE");
+            const m=bindingsByName(inventory);
+            need(NAMES.every(name=>!m.has(name)),"BRIDGE_BINDING_ALREADY_PRESENT_NO_RETRY");
+            return m;
+          }
+          function verifiedReplacement(beforeMap,after){
+            const m=bindingsByName(after);
+            need(m.size===beforeMap.size+NAMES.length&&NAMES.every(n=>m.get(n)?.type==="secret_text"),
+              "CANDIDATE_BINDINGS_NOT_EXPECTED");
+            for(const [name,old] of beforeMap)
+              need(encode(m.get(name))===encode(old),"EXISTING_BINDING_CHANGED_OR_MISSING");
+            return true;
+          }
+          function noTrafficChange(previous,now){
+            need(previous.deploy===now.deploy&&previous.live===now.live,"TRAFFIC_OR_BASELINE_CHANGED");
+            need(now.latest!==now.live,"NO_ISOLATED_CANDIDATE");
+          }
+          async function run(){
+            const env=process.env,mode=env.BRIDGE_RUN_MODE;
+            need(mode==="read-only"||mode==="stage","INVALID_MODE");
+            need(env.GITHUB_EVENT_NAME==="workflow_dispatch"&&env.GITHUB_REPOSITORY==="TS15825868/xianjiawei-internal"&&
+              env.GITHUB_REF==="refs/heads/ops/line-bridge-staging-20261205"&&env.GITHUB_ACTOR==="TS15825868","UNAPPROVED_WORKFLOW_IDENTITY");
+            const account=env.CLOUDFLARE_ACCOUNT_ID, token=env.CLOUDFLARE_API_TOKEN;
+            need(/^[a-f0-9]{32}$/.test(account??"")&&typeof token==="string"&&token.length>=20,"CLOUDFLARE_ACCESS_NOT_AVAILABLE");
+            const secret=env.LINE_SUPPORT_BRIDGE_SECRET;
+            delete env.LINE_SUPPORT_BRIDGE_SECRET;
+            if(mode==="stage"){
+              // A 64-character hexadecimal secret is 256 bits when generated by a trusted random source.
+              need(typeof secret==="string"&&/^[a-f0-9]{64}$/i.test(secret),"STAGING_SECRET_MISSING_OR_WRONG_FORMAT");
+              need(DIGEST.test(env.EXPECTED_BASELINE_FINGERPRINT??""),"READONLY_FINGERPRINT_REQUIRED");
+            }
+            const cf="/accounts/"+account+"/workers/scripts", base=cf+"/"+WORKER;
+            async function req(path,format="json"){
+              const response=await fetch("https://api.cloudflare.com/client/v4"+path,{
+                method:"GET", redirect:"error", headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(15000)});
+              need(response.ok,"CLOUDFLARE_READ_FAILED");
+              if(format==="response")return response;
+              const body=await response.json();
+              need(body.success===true,"CLOUDFLARE_READ_FAILED");
+              return body.result;
+            }
+            const scripts=await req(cf);
+            const tags=Array.isArray(scripts)?scripts.filter(x=>x.id===WORKER):[];
+            need(tags.length===1&&typeof tags[0].tag==="string"&&hash(account+"|"+tags[0].tag)===pinned,
+              "UNVERIFIED_ACCOUNT_OR_WORKER");
+            const livePhase=async()=>{
+              const d=await req(base+"/deployments");
+              const v=await req(base+"/versions");
+              return phase((d?.deployments??d)?.[0],v?.items??v?.versions??v);
+            };
+            const inventory=async id=>{
+              need(ID.test(id),"INVALID_VERSION");
+              const v=await req(base+"/versions/"+id);
+              need(v?.id===id,"VERSION_METADATA_TARGET_MISMATCH");
+              return v?.resources?.bindings??v?.bindings;
+            };
+            async function codeIdentity(id){
+              const r=await req(base+"/content/v2?version="+id,"response");
+              if(r.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")){
+                const entry=r.headers.get("cf-entrypoint");
+                need(typeof entry==="string"&&entry,"CODE_ENTRYPOINT_UNAVAILABLE");
+                const fd=await r.formData(), modules=[];
+                for(const [key,value] of fd.entries()){
+                  const bytes=typeof value==="string"?Buffer.from(value):Buffer.from(await value.arrayBuffer());
+                  modules.push([key,typeof value==="string"?"text":value.type,hash(bytes)]);
+                }
+                need(modules.length>0,"CODE_MODULES_UNAVAILABLE");
+                return hash(encode({entry,modules:modules.sort((a,b)=>encode(a).localeCompare(encode(b)))}));
+              }
+              const bytes=Buffer.from(await r.arrayBuffer());
+              need(bytes.length>0,"CODE_UNAVAILABLE");
+              return hash(bytes);
+            }
+            const baseline=await livePhase();
+            const names=before(baseline,await inventory(baseline.live));
+            const code=await codeIdentity(baseline.live);
+            const digest=fingerprint(baseline,names,code);
+            const recheck=await livePhase();
+            need(encode(recheck)===encode(baseline),"VERSION_CHANGED_DURING_PREFLIGHT");
+            if(mode==="read-only"){
+              console.log("Read-only preflight passed. Baseline fingerprint: "+digest);
+              console.log("Existing binding count: "+names.size+"; no changes made.");
+              return;
+            }
+            need(digest===env.EXPECTED_BASELINE_FINGERPRINT,"APPROVED_BASELINE_CHANGED");
+            const installed=JSON.parse(readFileSync("node_modules/wrangler/package.json","utf8"));
+            need(installed.version==="4.0.0","UNEXPECTED_WRANGLER_VERSION");
+            const payload=encode({LINE_SUPPORT_BRIDGE_SECRET:secret,LINE_SUPPORT_RENDER_URL:ORIGIN});
+            const stageResult=spawnSync(process.execPath,["node_modules/wrangler/bin/wrangler.js",
+              "versions","secret","bulk","--name",WORKER,"--message","ERP LINE bridge stage only"],{
+              input:payload,encoding:"utf8",timeout:120000,maxBuffer:256*1024,
+              env:{PATH:env.PATH,HOME:env.HOME,CI:"true",CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token,
+                WRANGLER_SEND_METRICS:"false",CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:"false"}});
+            // Never echo CLI stderr/stdout. An ambiguous outcome is a hold, never a retry.
+            need(stageResult.status===0&&!stageResult.error,"STAGE_OUTCOME_UNVERIFIED_RECHECK_MANUALLY");
+            const match=stageResult.stdout?.match(/Created version ([a-f0-9-]{36}) with 2 secrets/i);
+            need(ID.test(match?.[1]??""),"CANDIDATE_ID_NOT_VERIFIED_RECHECK_MANUALLY");
+            const now=await livePhase();
+            noTrafficChange(baseline,now);
+            need(now.latest===match[1],"CONCURRENT_VERSION_UPLOAD_CANDIDATE_NOT_CONFIRMED");
+            need(await codeIdentity(now.latest)===code,"CANDIDATE_WORKER_CODE_CHANGED");
+            verifiedReplacement(names,await inventory(now.latest));
+            need(encode(await livePhase())===encode(now),"FINAL_TRAFFIC_OR_CANDIDATE_CHANGED");
+            console.log("Candidate verified: same code, original bindings preserved, two bridge secret bindings, 0% production traffic.");
+          }
+          await run().catch(e=>{console.error("Hold: "+(e instanceof Hold?e.message:"UNVERIFIED_OPERATION_STOP_AND_READ_BACK"));process.exitCode=1});
+          XJW_NODE
+  stage:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'TS15825868/xianjiawei-internal' && github.ref == 'refs/heads/ops/line-bridge-staging-20261205' && github.actor == 'TS15825868' && github.triggering_actor == 'TS15825868' && inputs.mode == 'stage' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    environment: line-bridge-staging
+    steps:
+      - name: Checkout this exact trusted workflow revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install locked Wrangler without lifecycle scripts and without deployment credentials
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Stage exactly two Cloudflare bindings in an inactive version and compare read-back
+        shell: bash
+        env:
+          BRIDGE_RUN_MODE: stage
+          EXPECTED_BASELINE_FINGERPRINT: ${{ inputs.expected_baseline_fingerprint }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LINE_SUPPORT_BRIDGE_SECRET: ${{ secrets.LINE_SUPPORT_BRIDGE_SECRET }}
+        run: *bridge_verifier
