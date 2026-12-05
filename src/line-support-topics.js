@@ -39,7 +39,8 @@ export async function lineSupportTopics(request, env, { authenticate, fetcher = 
     timeout = setTimeout(() => controller.abort(), 8000);
     const response = await fetcher(new URL(path, configured).href, {
       headers: { 'x-xjw-timestamp': timestamp, 'x-xjw-nonce': nonce, 'x-xjw-signature': signature },
-      redirect: 'error',
+      // Workers accepts only manual/follow. Never forward the signed request to a redirect target.
+      redirect: 'manual',
       signal: controller.signal,
     });
     if (!response.ok) {

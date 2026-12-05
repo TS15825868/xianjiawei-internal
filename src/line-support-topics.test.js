@@ -33,7 +33,7 @@ test('ERP sends the exact LINE HMAC envelope and returns only aggregate fields',
   const fetcher=async(url,opts)=>{
     assert.equal(url,'https://ts-line.onrender.com/internal/erp/line-support-topics');
     assert.equal(opts.signal.aborted,false);
-    assert.equal(opts.redirect,'error');
+    assert.equal(opts.redirect,'manual');
     const ts=opts.headers['x-xjw-timestamp'];
     const nonce=opts.headers['x-xjw-nonce'];
     assert.match(ts,/^\d{10}$/);
@@ -134,7 +134,7 @@ test('LINE support links serve only their own page and client script, not the pu
   assert.deepEqual(calls,paths);
 });
 test('Only an authenticated operator gets a bounded bridge failure reason, no upstream data',async()=>{
-  for(const [status,reason] of [[401,'bridge_auth'],[503,'support_backend'],[429,'upstream_http']]){
+  for(const [status,reason] of [[302,'upstream_http'],[401,'bridge_auth'],[503,'support_backend'],[429,'upstream_http']]){
     const r=await lineSupportTopics(request(),env,{authenticate:owner,fetcher:async()=>new Response('private upstream body ignored',{status})});
     assert.equal(r.status,503);
     assert.deepEqual(await r.json(),{code:'support_store_unavailable',reason});
