@@ -21,6 +21,24 @@ export async function lineSupportKnowledge(request, env, authenticate) {
 
   try {
     if (request.method === 'GET') {
+      const views = url.searchParams.getAll('view');
+      if (views.length > 1 || (views.length === 1 && views[0] !== 'approved')) {
+        return reply({ code: 'invalid_view' }, 400);
+      }
+      if (views.length === 1) {
+        // Staff-only preview of the effective revision. A newer draft or return
+        // suppresses the old approval; never fall back to stale approved text.
+        const approved = await env.DB.prepare(
+          `SELECT category, revision, question, answer
+           FROM (SELECT category, revision, state, question, answer
+                 FROM ${table} WHERE category = ? ORDER BY revision DESC LIMIT 1)
+           WHERE state = 'approved'`
+        ).bind(category).first();
+        return reply({ approved: approved ? {
+          category: approved.category, revision: approved.revision,
+          question: approved.question, answer: approved.answer,
+        } : null });
+      }
       const result = await env.DB.prepare(
         `SELECT ${columns} FROM ${table} WHERE category = ? ORDER BY revision DESC LIMIT 20`
       ).bind(category).all();
