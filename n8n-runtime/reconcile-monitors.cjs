@@ -121,6 +121,15 @@ function validateMonitorSource(file,source){
 }
 
 function reconcile({run,read,write,sourceDir,workDir,log=console.log}) {
+  function readSingleWorkflow(file,{allowEmpty=false}={}) {
+    const exported=JSON.parse(read(file));
+    if(allowEmpty&&Array.isArray(exported)&&exported.length===0)return null;
+    if(!Array.isArray(exported)||exported.length!==1||!exported[0]||
+       typeof exported[0]!=='object'||Array.isArray(exported[0])) {
+      throw new Error('Expected exactly one exported n8n workflow');
+    }
+    return exported[0];
+  }
   // Validate ALL definitions before touching even one live monitor.
   const sources=MONITORS.map(file=>({file,source:JSON.parse(read(path.join(sourceDir,file)))}));
   for(const {file,source} of sources)validateMonitorSource(file,source);
@@ -128,7 +137,7 @@ function reconcile({run,read,write,sourceDir,workDir,log=console.log}) {
     if (!source.id || source.nodes.some(n => /publish-now|deliveries/.test(JSON.stringify(n)))) throw new Error('Monitor-only scope check failed');
     const editorPath = path.join(workDir,source.id+'-editor.json');
     run(['export:workflow','--id='+source.id,'--output='+editorPath]);
-    const editor = JSON.parse(read(editorPath))[0];
+    const editor = readSingleWorkflow(editorPath);
     if (!editor || editor.id !== source.id || editor.name !== source.name) throw new Error('Existing workflow identity mismatch');
     if (definition(editor) !== definition(source)) {
       // Import only these three existing read-only monitors. Retain their current ownership/settings.
@@ -138,9 +147,29 @@ function reconcile({run,read,write,sourceDir,workDir,log=console.log}) {
     }
     const publishedPath = path.join(workDir,source.id+'-published.json');
     // Exporting the effective published version catches stale drafts that were never published.
-    let published;
-    try { run(['export:workflow','--id='+source.id,'--published','--output='+publishedPath]); published=JSON.parse(read(publishedPath))[0]; } catch { published=null; }
-    if (!published || definition(published)!==definition(source)) run(['publish:workflow','--id='+source.id]);
+    let published=null, exportSucceeded=false;
+    try {
+      run(['export:workflow','--id='+source.id,'--published','--output='+publishedPath]);
+      exportSucceeded=true;
+    } catch { /* n8n may fail to export a monitor whose published version is absent. */ }
+    if(exportSucceeded)published=readSingleWorkflow(publishedPath,{allowEmpty:true});
+    const hasExpectedIdentity = workflow => workflow?.id===source.id && workflow.name===source.name;
+    if(published&&!hasExpectedIdentity(published))throw new Error('Published monitor identity mismatch: '+file);
+    const matchesPublished = workflow => hasExpectedIdentity(workflow) &&
+      Array.isArray(workflow.nodes) && definition(workflow)===definition(source);
+    if (!matchesPublished(published)) {
+      run(['publish:workflow','--id='+source.id]);
+      // The CLI exit code alone does not establish which definition is effective.
+      // Use a new export path so the earlier, stale export cannot satisfy the check.
+      const verifiedPath = path.join(workDir,source.id+'-verified.json');
+      try {
+        run(['export:workflow','--id='+source.id,'--published','--output='+verifiedPath]);
+        const verified=readSingleWorkflow(verifiedPath);
+        if(!matchesPublished(verified))throw new Error('Published monitor definition differs');
+      } catch {
+        throw new Error('Published monitor verification failed: '+file);
+      }
+    }
     log('Monitor definition reconciled: '+source.id);
   }
 }
