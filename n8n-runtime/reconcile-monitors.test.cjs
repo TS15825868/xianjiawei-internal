@@ -35,7 +35,7 @@ test('Code node is restricted to local calculations, not env/secrets/network acc
     validateMutated(f,s=>{s.nodes.find(n=>n.type.endsWith('code')).parameters.jsCode=payload});
   }
 });
-function exercise(change){
+function exercise(change,{publishUpdates=true,publishedReadbackFails=false}={}){
   const store=new Map(),commands=[],written=new Map();
   for(const file of MONITORS){
     const src=clone(sources[file]);
@@ -49,12 +49,13 @@ function exercise(change){
       if(args[0]==='export:workflow'){
         const item=store.get(id);
         if(!item)throw Error('mock missing monitor');
+        if(publishedReadbackFails&&args.some(a=>a.endsWith('-verified.json')))throw Error('mock readback unavailable');
         written.set(args.find(a=>a.startsWith('--output=')).slice(9),JSON.stringify([clone(args.includes('--published')?item.published:item.editor)]));
       }else if(args[0]==='import:workflow'){
         const imported=JSON.parse(written.get(args.find(a=>a.startsWith('--input=')).slice(8)))[0];
         store.get(imported.id).editor=imported;
       }else if(args[0]==='publish:workflow'){
-        store.get(id).published=clone(store.get(id).editor);
+        if(publishUpdates)store.get(id).published=clone(store.get(id).editor);
       }else throw Error('unexpected n8n CLI action '+args[0]);
     },
     read(p){return p.startsWith('/source/')?JSON.stringify(sources[p.slice('/source/'.length)]):written.get(p)},
@@ -89,7 +90,17 @@ test('outdated published version is republished only for affected monitor',()=>{
     store.get(id).published.nodes.find(n=>n.type.endsWith('httpRequest')).parameters.url='https://old.example.test';
   });
   assert.equal(commands.filter(a=>a[0]==='publish:workflow').length,1);
-  assert.ok(commands.some(a=>a[0]==='publish:workflow'&&a.includes('--id='+sources[MONITORS[1]].id)));
+  const publishIndex=commands.findIndex(a=>a[0]==='publish:workflow'&&a.includes('--id='+sources[MONITORS[1]].id));
+  assert.ok(publishIndex>=0);
+  assert.deepEqual(commands[publishIndex+1],[
+    'export:workflow','--id='+sources[MONITORS[1]].id,'--published',
+    '--output=/output/'+sources[MONITORS[1]].id+'-verified.json'
+  ]);
+});
+test('successful publish command cannot mask an unchanged or unreadable active definition',()=>{
+  const drift=store=>{store.get(sources[MONITORS[1]].id).published.nodes.find(n=>n.type.endsWith('httpRequest')).parameters.url='https://old.example.test';};
+  assert.throws(()=>exercise(drift,{publishUpdates:false}),/Published monitor verification failed: 03-product-ai-geo-audit\.json/);
+  assert.throws(()=>exercise(drift,{publishedReadbackFails:true}),/Published monitor verification failed: 03-product-ai-geo-audit\.json/);
 });
 test('invalid later monitor definition blocks all subprocesses and all partial writes',()=>{
   const bad=clone(sources[MONITORS[2]]);

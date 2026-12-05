@@ -140,7 +140,21 @@ function reconcile({run,read,write,sourceDir,workDir,log=console.log}) {
     // Exporting the effective published version catches stale drafts that were never published.
     let published;
     try { run(['export:workflow','--id='+source.id,'--published','--output='+publishedPath]); published=JSON.parse(read(publishedPath))[0]; } catch { published=null; }
-    if (!published || definition(published)!==definition(source)) run(['publish:workflow','--id='+source.id]);
+    const matchesPublished = workflow => workflow?.id===source.id && workflow.name===source.name &&
+      Array.isArray(workflow.nodes) && definition(workflow)===definition(source);
+    if (!matchesPublished(published)) {
+      run(['publish:workflow','--id='+source.id]);
+      // The CLI exit code alone does not establish which definition is effective.
+      // Use a new export path so the earlier, stale export cannot satisfy the check.
+      const verifiedPath = path.join(workDir,source.id+'-verified.json');
+      try {
+        run(['export:workflow','--id='+source.id,'--published','--output='+verifiedPath]);
+        const verified=JSON.parse(read(verifiedPath))[0];
+        if(!matchesPublished(verified))throw new Error('Published monitor definition differs');
+      } catch {
+        throw new Error('Published monitor verification failed: '+file);
+      }
+    }
     log('Monitor definition reconciled: '+source.id);
   }
 }
