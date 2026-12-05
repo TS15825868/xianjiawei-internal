@@ -6,8 +6,15 @@ import {PRODUCTS} from '../src/product-master-snapshot.js';
 test('ERP current source preserves full portion guidance without changing SKU identity',()=>{
   const map=new Map(PRODUCTS.map(p=>[p.id,p]));
   assert.ok(map.get('guilu-gao').usage.some(x=>x.includes('玻璃小彈珠')));
-  assert.ok(map.get('guilu-drink-30').usage.some(x=>x.includes('11次')));
-  assert.ok(map.get('guilu-drink-180').usage.some(x=>x.includes('當日分兩次')&&x.includes('儘速')));
+  assert.ok(map.get('guilu-drink-30').usage.some(x=>x.includes('選購 11 罐')&&x.includes('11 次')));
+  const drink180=map.get('guilu-drink-180').usage;
+  assert.ok(drink180.includes('開封後請儘速飲用完畢'));
+  assert.ok(drink180.some(x=>x.includes('選購 11 包')&&x.includes('11 天')));
+  const unverifiedStorage=/(分[兩二2]次|22\s*次|隔夜|留到隔天)/;
+  assert.doesNotMatch(drink180.join('\n'),unverifiedStorage);
+  const draft=fs.readFileSync('docs/content-research/portion-guide-20261205.md','utf8');
+  assert.doesNotMatch(draft.split('## 龜鹿飲180cc鋁袋')[1].split('## 鹿茸粉')[0],unverifiedStorage);
+  assert.match(draft,/非建議食用量/);
   assert.ok(map.get('luerong-fen').usage.some(x=>x.includes('實際取用量')));
   const sandbox={window:{}};
   vm.runInNewContext(fs.readFileSync('assets/js/current-public-product-master.js','utf8'),sandbox);
