@@ -37,6 +37,34 @@ export function planConversationSeeds(before,after,{onlyIds}={}){
   if(changedIds.length>MAX_ACTIONABLE_TOPICS)throw new Error('單次草稿同步超過 10 項，請分批建立已核對的版本差異。沒有執行正式資料庫操作。');
   return {changedIds,removedIds:removedIds.map(id=>'XJW-CONV-'+id)};
 }
+
+const PROTECTED_POSTS_SQL="existing.status IN ('published','scheduled','approved','manual_required')";
+export const SEED_DEDUPE_INDEXES=Object.freeze({
+  title:'idx_xjw_seed_protected_trim_title',
+  copy:'idx_xjw_seed_protected_trim_copy'
+});
+export function protectedDuplicateCheck(idSql,titleSql,copySql,rawCopySql=copySql){
+  const one=(key,condition)=>`SELECT 1 FROM social_posts AS existing INDEXED BY ${SEED_DEDUPE_INDEXES[key]}
+      WHERE ${PROTECTED_POSTS_SQL}
+        AND ${condition}
+        AND existing.id<>${idSql}`;
+  return `NOT EXISTS(${one('title',`trim(existing.title)=trim(${titleSql})`)})\n    AND NOT EXISTS(${one('copy',`trim(existing.copy) IN (trim(${copySql}),trim(${rawCopySql}))`)})`;
+}
+export function dedupePlanStatement(){
+  return `EXPLAIN QUERY PLAN SELECT 1 WHERE ${protectedDuplicateCheck("'XJW-CONV-plan-probe'","'XJW-SEED-PLAN-TITLE'","'XJW-SEED-PLAN-COPY'","'XJW-SEED-PLAN-LITERAL-COPY'")};`;
+}
+export function verifyDedupePlan(raw){
+  const rows=(Array.isArray(raw)?raw[0]?.results:raw?.results);
+  if(!Array.isArray(rows))throw new Error('無法確認草稿保護索引；不執行寫入。');
+  const details=rows.map(r=>String(r?.detail??''));
+  const equalitySearch=/^SEARCH (?:existing|social_posts) USING (?:COVERING )?INDEX (\S+) \(<expr>=\?\)$/i;
+  const confirmed=details.map(detail=>detail.match(equalitySearch)?.[1]).filter(Boolean);
+  if(details.some(value=>/\bSCAN\s+(?:existing|social_posts)\b/i.test(value))||
+    !Object.values(SEED_DEDUPE_INDEXES).every(index=>confirmed.includes(index)))
+    throw new Error('未證實使用兩個精確去重索引；不執行寫入。');
+  return {boundedDuplicateLookups:2};
+}
+
 export function verifyStatement(ids){
   if(!Array.isArray(ids)||!ids.length||ids.length>MAX_ACTIONABLE_TOPICS||new Set(ids).size!==ids.length||
       !ids.every(id=>typeof id==='string'&&/^XJW-CONV-[a-z0-9-]+$/.test(id)))throw new Error('驗收只能查詢已計畫的精確草稿 ID。');
@@ -79,6 +107,10 @@ if (process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const [command,planPath,resultPath]=process.argv.slice(2);
   if(command==='budget'){
     console.log(JSON.stringify(await assertDailyD1Budget({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN})));
+  }else if(command==='print-dedupe-plan'){
+    console.log(dedupePlanStatement());
+  }else if(command==='check-dedupe-plan'){
+    console.log(JSON.stringify(verifyDedupePlan(JSON.parse(fs.readFileSync(planPath,'utf8')))));
   }else{
     const plan=JSON.parse(fs.readFileSync(planPath,'utf8'));
     if(command==='print-verify')console.log(verifyStatement(plan.changedIds));

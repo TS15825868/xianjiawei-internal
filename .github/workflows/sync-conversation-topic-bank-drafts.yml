@@ -23,6 +23,8 @@ on:
       - 'tools/conversation-seed-scope.mjs'
       - 'tools/test-conversation-seed-scope.mjs'
       - '.github/workflows/sync-conversation-topic-bank-drafts.yml'
+      - 'tools/test-conversation-seed-sqlite.mjs'
+      - 'docs/conversation-seed-protected-dedupe-indexes.sql'
 
 permissions:
   contents: read
@@ -47,7 +49,7 @@ jobs:
         run: |
           node tools/validate-social-conversation-topic-bank.mjs
           node --check tools/build-conversation-draft-seed.mjs
-          node --test tools/test-conversation-seed-scope.mjs
+          node --test tools/test-conversation-seed-scope.mjs tools/test-conversation-seed-sqlite.mjs
       - name: Plan exact eligible topic changes, without D1
         id: plan
         env:
@@ -79,6 +81,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_ACCOUNT_ANALYTICS_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tools/conversation-seed-scope.mjs budget
+      - name: Compile and verify bounded protected title and copy lookups
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.plan.outputs.actionable == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node tools/conversation-seed-scope.mjs print-dedupe-plan > "$RUNNER_TEMP/conversation-explain.sql"
+          npx --no-install wrangler d1 execute xianjiawei-internal-db --remote --json --command "$(cat "$RUNNER_TEMP/conversation-explain.sql")" > "$RUNNER_TEMP/conversation-explain-results.json"
+          node tools/conversation-seed-scope.mjs check-dedupe-plan "$RUNNER_TEMP/conversation-explain-results.json"
       - name: Apply only planned draft IDs and verify by exact key
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.plan.outputs.actionable == 'true'
         env:

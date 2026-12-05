@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {planConversationSeeds, safeTopicId, seedProjection} from './conversation-seed-scope.mjs';
+import {planConversationSeeds, protectedDuplicateCheck, safeTopicId, seedProjection} from './conversation-seed-scope.mjs';
 
 const BANK_PATH=new URL('../assets/data/social-conversation-topic-bank-current.json',import.meta.url);
 const bank=JSON.parse(fs.readFileSync(BANK_PATH,'utf8'));
@@ -60,32 +60,24 @@ for(const topic of rows){
   const title=sqlString(topic.title),copy=sqlString(projected.copy),id=sqlString(postId);
   const {proposedScheduledAt}=projected;
   const proposedScheduledAtSql=proposedScheduledAt?sqlString(proposedScheduledAt):'NULL';
+  const blankUnapprovedAlt="COALESCE(image_approved,0)=0 AND trim(COALESCE(image_alt,''))=''";
+  const alternateText=sqlString(topic.imageAlt||topic.title);
   statements.push(`INSERT INTO social_posts(
     id,title,headline,copy,category,platforms_json,status,scheduled_at,proposed_scheduled_at,approved_by,approved_at,published_at,
     image_url,image_alt,image_source,image_approved,image_width,image_height,image_bytes,image_quality_status,created_by,created_at,updated_at
   )
   SELECT ${id},${title},${sqlString(topic.headline)},${copy},${sqlString(topic.category||'生活聊天')},${jsonString(platforms)},'draft',NULL,${proposedScheduledAtSql},NULL,NULL,NULL,
     '',${sqlString(topic.imageAlt||topic.title)},${sqlString(source)},0,0,0,0,'unknown',${sqlString(SEED_CREATED_BY)},CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
-  WHERE NOT EXISTS(
-    SELECT 1 FROM social_posts existing
-    WHERE existing.id<>${id}
-      AND existing.status IN ('published','scheduled','approved','manual_required')
-      AND (trim(existing.title)=trim(${title}) OR trim(existing.copy)=trim(${copy}))
-  )
+  WHERE ${protectedDuplicateCheck(id,title,copy,sqlString(topic.copy))}
   ON CONFLICT(id) DO NOTHING;`);
   statements.push(`UPDATE social_posts SET
     title=${title},headline=${sqlString(topic.headline)},copy=${copy},category=${sqlString(topic.category||'生活聊天')},platforms_json=${jsonString(platforms)},proposed_scheduled_at=${proposedScheduledAtSql},
-    image_alt=CASE WHEN trim(image_alt)='' THEN ${sqlString(topic.imageAlt||topic.title)} ELSE image_alt END,
+    image_alt=CASE WHEN ${blankUnapprovedAlt} THEN ${alternateText} ELSE image_alt END,
     image_source=CASE WHEN trim(image_url)='' THEN ${sqlString(source)} ELSE image_source END,
     updated_at=CURRENT_TIMESTAMP
   WHERE id=${id} AND status='draft'
-    AND NOT EXISTS(
-      SELECT 1 FROM social_posts existing
-      WHERE existing.id<>${id}
-        AND existing.status IN ('published','scheduled','approved','manual_required')
-        AND (trim(existing.title)=trim(${title}) OR trim(existing.copy)=trim(${copy}))
-    )
-    AND (title<>${title} OR headline<>${sqlString(topic.headline)} OR copy<>${copy} OR category<>${sqlString(topic.category||'生活聊天')} OR platforms_json<>${jsonString(platforms)} OR COALESCE(proposed_scheduled_at,'')<>COALESCE(${proposedScheduledAtSql},''));`);
+    AND ${protectedDuplicateCheck(id,title,copy,sqlString(topic.copy))}
+    AND (title<>${title} OR headline<>${sqlString(topic.headline)} OR copy<>${copy} OR category<>${sqlString(topic.category||'生活聊天')} OR platforms_json<>${jsonString(platforms)} OR COALESCE(proposed_scheduled_at,'')<>COALESCE(${proposedScheduledAtSql},'') OR (${blankUnapprovedAlt} AND trim(${alternateText})<>''));`);
   statements.push(`INSERT OR IGNORE INTO audit_logs(id,actor_email,action,entity_type,entity_id,before_json,after_json,ip)
     SELECT ${sqlString(auditId)},'github-actions-conversation-bank','輕鬆互動母庫建立可見草稿','貼文',${id},NULL,${sqlString(JSON.stringify({topic_id:slug,bank_version:bank.version||'',status:'draft',threads:true,image_required:true}))},''
     WHERE EXISTS(SELECT 1 FROM social_posts WHERE id=${id} AND status='draft');`);

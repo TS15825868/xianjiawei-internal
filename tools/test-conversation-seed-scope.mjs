@@ -55,6 +55,6 @@ test('production trigger is limited to bank changes and both access steps depend
   const push=workflow.split('  push:\n')[1].split('  pull_request:\n')[0];
   assert.match(push,/social-conversation-topic-bank-current\.json/);
   assert.doesNotMatch(push,/sync-conversation|\.mjs/);
-  assert.equal((workflow.match(/github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main' && steps\.plan\.outputs\.actionable == 'true'/g)||[]).length,3);
+  assert.equal((workflow.match(/github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main' && steps\.plan\.outputs\.actionable == 'true'/g)||[]).length,4);
   assert.doesNotMatch(workflow,/SELECT COUNT|id LIKE|active<40/);
 });
