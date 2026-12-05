@@ -33,7 +33,7 @@ export function reviewBridgeReadiness(evidence) {
   exactRecord(evidence, ["github", "cloudflare", "render"]);
   const { github, cloudflare, render } = evidence;
   exactRecord(github, ["repository", "verifiedSecretNames"]);
-  exactRecord(cloudflare, ["worker", "activeVersionId", "activePercentage", "remainingBindingsPreserved", "plannedBridgeBindings"]);
+  exactRecord(cloudflare, ["worker", "activeVersionId", "latestUploadedVersionId", "activePercentage", "remainingBindingsPreserved", "plannedBridgeBindings"]);
   exactRecord(render, ["service", "origin", "productionTargetVerified", "credentialRoute", "protectedCredentialScopeVerified", "plannedBridgeBindings"]);
   exactNameSubset(github.verifiedSecretNames, credentialNames);
   exactNameSubset(cloudflare.plannedBridgeBindings, cfBindings);
@@ -41,6 +41,7 @@ export function reviewBridgeReadiness(evidence) {
   assert(typeof github.repository === "string" && typeof cloudflare.worker === "string" &&
     typeof render.service === "string" && typeof render.origin === "string");
   assert(cloudflare.activeVersionId === null || validVersionId(cloudflare.activeVersionId));
+  assert(cloudflare.latestUploadedVersionId === null || validVersionId(cloudflare.latestUploadedVersionId));
   assert(cloudflare.activePercentage === null || (Number.isInteger(cloudflare.activePercentage) &&
     cloudflare.activePercentage >= 0 && cloudflare.activePercentage <= 100));
   assert(["unverified", "protected-github-action", "protected-operator"].includes(render.credentialRoute));
@@ -58,6 +59,10 @@ export function reviewBridgeReadiness(evidence) {
   if (cloudflare.worker !== worker) blockers.push("wrong-cloudflare-worker");
   if (!cloudflare.activeVersionId || cloudflare.activePercentage !== 100)
     blockers.push("single-live-cloudflare-version-not-confirmed");
+  // Wrangler 4.0.0 bulk stages a copy of the newest upload, not of the live deployment.
+  if (!cloudflare.latestUploadedVersionId) blockers.push("latest-cloudflare-upload-not-confirmed");
+  else if (cloudflare.activeVersionId && cloudflare.latestUploadedVersionId !== cloudflare.activeVersionId)
+    blockers.push("latest-cloudflare-upload-differs-from-live");
   if (!cloudflare.remainingBindingsPreserved) blockers.push("existing-cloudflare-bindings-not-corroborated");
   if (cloudflare.plannedBridgeBindings.length !== cfBindings.length)
     blockers.push("cloudflare-bridge-binding-plan-incomplete");

@@ -6,6 +6,7 @@ const valid = () => ({
   github: { repository: "TS15825868/xianjiawei-internal",
     verifiedSecretNames: ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "XJW_RENDER_BRIDGE_API_TOKEN"] },
   cloudflare: { worker: "xianjiawei-internal", activeVersionId: "00000000-0000-0000-0000-000000000001",
+    latestUploadedVersionId: "00000000-0000-0000-0000-000000000001",
     activePercentage: 100, remainingBindingsPreserved: true,
     plannedBridgeBindings: ["LINE_SUPPORT_BRIDGE_SECRET", "LINE_SUPPORT_RENDER_URL"] },
   render: { service: "TS-LINE", origin: "https://ts-line.onrender.com",
@@ -50,6 +51,14 @@ test("preserving production bindings and the known active target is mandatory", 
   ]);
 });
 
+test("a missing or different newest upload holds the versioned bulk route", () => {
+  const e=valid();
+  e.cloudflare.latestUploadedVersionId="00000000-0000-0000-0000-000000000002";
+  assert.deepEqual(reviewBridgeReadiness(e).blockers,["latest-cloudflare-upload-differs-from-live"]);
+  e.cloudflare.latestUploadedVersionId=null;
+  assert.deepEqual(reviewBridgeReadiness(e).blockers,["latest-cloudflare-upload-not-confirmed"]);
+});
+
 test("wrong resource or non-canonical origin is held without echoing input", () => {
   const e=valid();
   e.github.repository="different/repository";
@@ -66,6 +75,7 @@ test("unexpected fields, duplicate names and attempted values are rejected witho
     e=>{e.github.verifiedSecretNames[0]="fake-value-not-to-echo"},
     e=>{e.cloudflare.plannedBridgeBindings.push(e.cloudflare.plannedBridgeBindings[0])},
     e=>{e.cloudflare.activeVersionId="fake-value-not-to-echo"},
+    e=>{e.cloudflare.latestUploadedVersionId="fake-value-not-to-echo"},
     e=>{e.render.protectedCredentialScopeVerified="true"}
   ]) {
     const e=valid(); mutate(e);
