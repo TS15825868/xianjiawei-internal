@@ -153,32 +153,50 @@ function card(record, controls = {}, crmEnabled = false) {
 
 async function load(offset, query) {
   const version = ++requestVersion;
+  const append = offset > 0;
   const params = new URLSearchParams(query);
   params.set("offset", offset);
-  message.textContent = "讀取中…";
+  nextOffset = null;
   more.hidden = true;
+  more.textContent = "載入更多";
+  results.setAttribute("aria-busy", "true");
+  if (!append) results.replaceChildren();
+  message.textContent = append ? "正在載入更多合作紀錄…" : "正在搜尋合作紀錄…";
   try {
     const response = await fetch(endpoint + "?" + params);
     if (!response.ok) throw new Error(String(response.status));
     const page = await response.json();
     if (version !== requestVersion) return;
-    if (offset === 0) results.replaceChildren();
-    results.append(...page.inquiries.map(record => card(record, page.notificationControls ?? {}, page.crmDeliveryEnabled === true)));
+    if (!Array.isArray(page.inquiries) || (page.nextOffset !== null &&
+      (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset))) throw new Error("INVALID_PAGE");
+    const cards = page.inquiries.map(record => card(record, page.notificationControls ?? {}, page.crmDeliveryEnabled === true));
+    results.append(...cards);
     nextOffset = page.nextOffset;
     more.hidden = nextOffset === null;
-    message.textContent = results.childElementCount ? "" : "沒有符合條件的合作紀錄。";
+    const count = results.childElementCount;
+    message.textContent = count ? "已顯示 " + count + " 筆合作紀錄。" : "沒有符合條件的合作紀錄。";
   } catch (error) {
     if (version !== requestVersion) return;
-    results.replaceChildren();
-    message.textContent = ["401", "403"].includes(error.message)
-      ? "請登入具備商家合作管理權限的帳號。" : "目前無法讀取合作紀錄。";
+    if (["401", "403"].includes(error.message)) {
+      results.replaceChildren();
+      message.textContent = "請登入具備商家合作管理權限的帳號。";
+    } else if (append) {
+      nextOffset = offset;
+      more.textContent = "重試載入";
+      more.hidden = false;
+      message.textContent = "後續紀錄暫時無法載入，已顯示的紀錄保留。";
+    } else {
+      message.textContent = "目前無法讀取合作紀錄，請重試搜尋。";
+    }
+  } finally {
+    if (version === requestVersion) results.setAttribute("aria-busy", "false");
   }
 }
 
 options(filter);
 search.addEventListener("submit", event => {
   event.preventDefault();
-  activeQuery = new URLSearchParams({ q: document.querySelector("#keyword").value, status: filter.value }).toString();
+  activeQuery = new URLSearchParams({ q: document.querySelector("#keyword").value.trim(), status: filter.value }).toString();
   void load(0, activeQuery);
 });
 more.addEventListener("click", () => { if (nextOffset !== null) void load(nextOffset, activeQuery); });
