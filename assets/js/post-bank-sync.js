@@ -1,10 +1,10 @@
 (()=>{
 'use strict';
-const VERSION='post-bank-sync-current-capabilities';
+const VERSION='post-bank-sync-private-local-v1';
 const PRODUCT_IMAGE_AUTHORITY='products-v3';
-const PUBLIC_ORIGIN='https://ts15825868.github.io';
 const SITE='https://ts15825868.github.io/xianjiawei/';
-const EXPORT_URL=`${SITE}post-bank-export.html?authority=current`;
+const ERP_ORIGIN='https://xianjiawei-internal.tung314069.workers.dev';
+const MAX_PRIVATE_FILE_BYTES=5*1024*1024;
 const SOURCE_PREFIX='公開母庫:';
 const PAGE_SIZE=60;
 const WRITE_CONCURRENCY=4;
@@ -40,14 +40,23 @@ function validateExport(data){
  for(const post of posts){const image=String(post?.image_url||'').trim();if(/\/images\/products-v2\//i.test(image))throw new Error(`${post.id} 仍帶 products-v2 舊產品圖`);if(needsGeneration(post)&&image)throw new Error(`${post.id} 需重生成但仍帶舊錯圖`)}
  return data;
 }
-function loadBank(){return new Promise((resolve,reject)=>{let done=false;const iframe=document.createElement('iframe');iframe.hidden=true;iframe.title='仙加味目前貼文母庫安全匯出';const cleanup=()=>{window.removeEventListener('message',onMessage);iframe.remove()};const timer=setTimeout(()=>{if(done)return;done=true;cleanup();reject(new Error('貼文母庫重建逾時，請稍後再試。'))},90000);function onMessage(event){if(done||event.origin!==PUBLIC_ORIGIN||event.data?.schema!=='xjw-post-bank-export-v1')return;done=true;clearTimeout(timer);cleanup();if(event.data.error)return reject(new Error(event.data.error));try{resolve(validateExport(event.data))}catch(error){reject(error)}}window.addEventListener('message',onMessage);iframe.src=EXPORT_URL;document.body.appendChild(iframe)})}
+async function loadBank(file){
+ if(!file||typeof file.text!=='function')throw new Error('請先選擇私人母庫匯出 JSON 檔。');
+ if(!Number.isSafeInteger(file.size)||file.size<1||file.size>MAX_PRIVATE_FILE_BYTES)throw new Error('私人母庫檔案為空白或超過 5 MB。');
+ let data;
+ try{data=JSON.parse(await file.text());}catch{throw new Error('無法讀取私人母庫 JSON 檔。');}
+ return validateExport(data);
+}
 async function runPool(items,worker,onProgress){let index=0,done=0;const errors=[];async function runner(){while(true){const current=index++;if(current>=items.length)return;try{await worker(items[current],current)}catch(error){errors.push({item:items[current],error})}done++;onProgress?.(done,items.length)}}await Promise.all(Array.from({length:Math.min(WRITE_CONCURRENCY,items.length||1)},runner));return errors}
-async function sync(button){
- if(button.dataset.busy==='1')return;
- if(!window.confirm('同步目前正式貼文母庫？系統會依目前母庫實際張數驗證ID唯一、products-v3產品圖權威、退役錯圖已移除與需重生成貼文不得沿用舊圖；不核准、不排程、不自動發布。'))return;
- button.dataset.busy='1';button.disabled=true;const original=button.textContent;button.textContent='重建目前母庫…';
+async function sync(button,file){
+ if(window.location.origin!==ERP_ORIGIN||button.dataset.busy==='1')return;
+ button.dataset.busy='1';button.disabled=true;const original=button.textContent;button.textContent='核對私人母庫…';
  try{
-  const [bank,existing]=await Promise.all([loadBank(),allExisting()]);
+  const actor=await api('/me');
+  if(actor?.role!=='owner'||Number(actor.active)!==1)throw new Error('僅啟用中的系統擁有者可匯入私人母庫。');
+  const bank=await loadBank(file);
+  if(!window.confirm('匯入私人母庫檔的 '+bank.posts.length+' 筆紀錄？已發布、活動暫停及重複紀錄不會匯入；其餘資料只建草稿或送待審，不核准、不排程、不發布。'))return;
+  const existing=await allExisting();
   const protectedCount=bank.posts.filter(protectedPost).length,holdCount=bank.posts.filter(p=>!protectedPost(p)&&campaignHold(p)).length,active=bank.posts.filter(p=>!protectedPost(p)&&!campaignHold(p)),missing=missingPosts(active,existing);
   if(!missing.length){toast(`目前母庫 ${bank.posts.length} 篇已同步：現有${existing.length}篇；已發布鎖定${protectedCount}篇、活動冷卻${holdCount}篇均維持保護。`);return}
   let created=0,pending=0,generation=0;
@@ -56,7 +65,15 @@ async function sync(button){
   document.dispatchEvent(new CustomEvent('xjw-post-bank-synced',{detail:{bankCount:bank.posts.length,created,pending,generation,failed,protectedCount,holdCount,exportRuntime:bank.runtime,retiredAssetsRemoved:true,productImageAuthority:PRODUCT_IMAGE_AUTHORITY}}));document.querySelector('[data-refresh]')?.click();
  }catch(error){toast(error?.message||String(error),true)}finally{button.dataset.busy='0';button.disabled=false;button.textContent=original}
 }
-function install(){const actions=document.querySelector('.publish-header-actions');if(!actions||actions.querySelector('[data-sync-post-bank]'))return;const button=document.createElement('button');button.type='button';button.className='btn';button.dataset.syncPostBank='1';button.textContent='同步目前母庫';button.addEventListener('click',()=>sync(button));const add=actions.querySelector('[data-add-post]');actions.insertBefore(button,add||null)}
+function install(){
+ if(window.location.origin!==ERP_ORIGIN)return;
+ const actions=document.querySelector('.publish-header-actions');if(!actions||actions.querySelector('[data-sync-post-bank]'))return;
+ const control=document.createElement('label');control.textContent='私人母庫 JSON ';
+ const file=document.createElement('input');file.type='file';file.accept='.json,application/json';control.appendChild(file);
+ const button=document.createElement('button');button.type='button';button.className='btn';button.dataset.syncPostBank='1';button.textContent='匯入私人母庫';
+ button.addEventListener('click',()=>sync(button,file.files?.[0]));const add=actions.querySelector('[data-add-post]');
+ actions.insertBefore(control,add||null);actions.insertBefore(button,add||null);
+}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
-window.XJWPostBankSync=Object.freeze({version:VERSION,productImageAuthority:PRODUCT_IMAGE_AUTHORITY,exportUrl:EXPORT_URL,loadBank,validateExport,allExisting,sourceId,existingIdentity,missingPosts,needsGeneration,protectedPost,campaignHold,payload});
+window.XJWPostBankSync=Object.freeze({version:VERSION,productImageAuthority:PRODUCT_IMAGE_AUTHORITY,loadBank,sync,validateExport,allExisting,sourceId,existingIdentity,missingPosts,needsGeneration,protectedPost,campaignHold,payload});
 })();
