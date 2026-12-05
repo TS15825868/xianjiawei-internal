@@ -1,0 +1,27 @@
+name: Product portion authority regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/sync-product-master.mjs'
+      - 'src/product-master-snapshot.js'
+      - 'assets/js/current-public-product-master.js'
+      - 'assets/data/public-product-master-v20260820.json'
+      - 'tools/test-portion-authority.mjs'
+      - '.github/workflows/portion-authority-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --check tools/sync-product-master.mjs && node --check src/product-master-snapshot.js && node --check assets/js/current-public-product-master.js
+      - run: node tools/sync-product-master.mjs
+      - run: node src/product-authority.test.js && node tools/validate-client-product-authority.mjs && node --test tools/test-portion-authority.mjs
+      - run: git diff --exit-code
