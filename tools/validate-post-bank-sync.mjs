@@ -94,12 +94,42 @@ for(const test of [
  {options:{},expected:[['/api/me','GET']],file:localFile(fixture([good('dup'),good('dup')]))}
 ]){
  const run=setup(test.options);
- await run.app.sync(run.button,test.file);
+ await run.app.sync(run.button,test.file,{apply:true});
  assert.deepEqual(run.calls,test.expected);
  assert.equal(run.button.disabled,false);
 }
 const approved=setup();
-await approved.app.sync(approved.button,localFile(fixture([good('new',{image_status:'needs_generation'}),good('existing'),good('already-published',{status:'published'}),good('held',{campaign_hold:true})])));
+await approved.app.sync(approved.button,localFile(fixture([good('new',{image_status:'needs_generation'}),good('existing'),good('already-published',{status:'published'}),good('held',{campaign_hold:true})])),{apply:true});
 assert.equal(approved.confirmations.length,1);
 assert.deepEqual(approved.calls,[['/api/me','GET'],['/api/posts?limit=60&offset=0','GET'],['/api/posts','POST']]);
 console.log('PASS: private local file, size, JSON, duplicate IDs, origin, live owner profile and cancellation guards; dedup and holds preserved in isolated mocked flow.');
+
+const archiveFixture=()=>{
+ const draft=Array.from({length:21},(_,n)=>good('isolate-draft-'+n,{status:'pending_review',publish_allowed:false,...(n===0?{campaign_hold:true}:{}),...(n===1?{product_refs:['guilu-jiao','guilu-drink-180']}:{}),...(n===2?{product_refs:['guilu-tangkuai']}:{}),...(n===3?{product_refs:['unknown-historical-item']}:{}),...(n===4?{product_refs:['guilu-gao','luerong-fen']}:{}),...(n===5?{product_refs:['guilu-drink-30']}:{}),...(n===6?{image_url:'invalid-non-live-path',auto_publish:false}:{}),}));
+ const published=Array.from({length:2},(_,n)=>good('isolate-published-'+n,{status:'published',prevent_republish:true,do_not_republish:true,publish_allowed:false}));
+ return {version:'current-public-posts-authority-20260820-v8-six-public-products',authority:'TS15825868/xianjiawei',privacy:'public-safe-marketing-content-only',updatedAt:'2026-08-20',productAuthority:{textAuthority:'public-product-master.json'},publishing_defaults:{publish_allowed:false,schedule_enabled:false,auto_publish:false,auto_schedule:false,auto_approve:false},counts:{total:23,pending_review:21,published_locked:2},posts:[...draft,...published]};
+};
+const archive=archiveFixture();
+const archived=setup();
+const summary=await archived.app.loadBank(localFile(archive));
+assert.deepEqual(JSON.parse(JSON.stringify(summary)),{kind:'archive-preview',total:23,pending:21,published:2,held:1,retiredOrUnrecognized:3,actionable:0});
+assert.equal(Object.isFrozen(summary),true);
+await archived.app.sync(archived.button,localFile(archive),{apply:true});
+assert.deepEqual(archived.calls,[['/api/me','GET']]);
+assert.deepEqual(archived.confirmations,[]);
+assert(archived.messages[0].includes('備份僅供核對'));
+const defaultPreview=setup();
+await defaultPreview.app.sync(defaultPreview.button,localFile(base));
+assert.deepEqual(defaultPreview.calls,[['/api/me','GET']]);
+assert.deepEqual(defaultPreview.confirmations,[]);
+for(const mutate of [
+ data=>{data.counts.pending_review=100;},
+ data=>{data.posts[1].id=data.posts[0].id;},
+ data=>{data.posts[0].auto_publish=true;},
+ data=>{data.posts[21].prevent_republish=false;},
+ data=>{data.productAuthority.textAuthority='untrusted';}
+]){
+ const invalid=archiveFixture();mutate(invalid);
+ await assert.rejects(()=>archived.app.loadBank(localFile(invalid)),/歷史備份/);
+}
+console.log('PASS: historical archive is structurally validated, inert even with apply enabled, and normal file import previews without writes by default.');
