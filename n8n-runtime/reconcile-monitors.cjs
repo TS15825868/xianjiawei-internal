@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { randomUUID, createHash } = require('node:crypto');
+const { createHash } = require('node:crypto');
 
 const TARGET_SERVICE = 'srv-da8s2r49v7es73cefob0';
 const MONITORS = ['01-line-health-monitor.json', '03-product-ai-geo-audit.json', '04-system-health-watch.json'];
@@ -120,52 +120,67 @@ function validateMonitorSource(file,source){
   return true;
 }
 
-function reconcile({run,read,write,sourceDir,workDir,log=console.log}) {
-  function readSingleWorkflow(file,{allowEmpty=false}={}) {
+function reconcile({run,read,sourceDir,workDir,log=console.log}) {
+  function readSingleWorkflow(file) {
     const exported=JSON.parse(read(file));
-    if(allowEmpty&&Array.isArray(exported)&&exported.length===0)return null;
     if(!Array.isArray(exported)||exported.length!==1||!exported[0]||
        typeof exported[0]!=='object'||Array.isArray(exported[0])) {
       throw new Error('Expected exactly one exported n8n workflow');
     }
     return exported[0];
   }
-  // Validate ALL definitions before touching even one live monitor.
+  function exportWorkflow(id,file,published) {
+    const args=['export:workflow','--id='+id];
+    if(published)args.push('--published');
+    run([...args,'--output='+file]);
+    return readSingleWorkflow(file);
+  }
+  const validVersion=id=>typeof id==='string'&&/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
+  const hasExpectedIdentity=(workflow,source)=>workflow.id===source.id&&workflow.name===source.name;
+  const hasDefinition=workflow=>Array.isArray(workflow.nodes)&&workflow.nodes.every(
+    node=>node&&typeof node.id==='string'
+  )&&workflow.connections&&typeof workflow.connections==='object'&&!Array.isArray(workflow.connections);
+  // Inspect the entire batch before the first write. A missing active version
+  // and missing history are both export errors in n8n 2.35.7, so neither
+  // authorizes a write. This tool never reactivates an intentionally paused monitor.
   const sources=MONITORS.map(file=>({file,source:JSON.parse(read(path.join(sourceDir,file)))}));
   for(const {file,source} of sources)validateMonitorSource(file,source);
-  for (const {file,source} of sources) {
+  const plans=sources.map(({file,source})=>{
     if (!source.id || source.nodes.some(n => /publish-now|deliveries/.test(JSON.stringify(n)))) throw new Error('Monitor-only scope check failed');
-    const editorPath = path.join(workDir,source.id+'-editor.json');
-    run(['export:workflow','--id='+source.id,'--output='+editorPath]);
-    const editor = readSingleWorkflow(editorPath);
-    if (!editor || editor.id !== source.id || editor.name !== source.name) throw new Error('Existing workflow identity mismatch');
-    if (definition(editor) !== definition(source)) {
-      // Import only these three existing read-only monitors. Retain their current ownership/settings.
-      const input = path.join(workDir,source.id+'-input.json');
-      write(input,JSON.stringify([{id:editor.id,name:editor.name,description:editor.description,nodes:source.nodes,connections:source.connections,settings:editor.settings,versionId:randomUUID(),active:false,pinData:{}}]));
-      run(['import:workflow','--input='+input,'--projectId=9EIwpCtu6XzweEmW']);
+    const editor=exportWorkflow(source.id,path.join(workDir,source.id+'-editor.json'),false);
+    if(!hasExpectedIdentity(editor,source))throw new Error('Existing workflow identity mismatch: '+file);
+    if(editor.activeVersionId===null&&editor.active===false)throw new Error('Monitor is not published; left unchanged: '+file);
+    if(!validVersion(editor.versionId)||!validVersion(editor.activeVersionId)||editor.active!==true||editor.isArchived===true) {
+      throw new Error('Monitor state cannot be confirmed; left unchanged: '+file);
     }
-    const publishedPath = path.join(workDir,source.id+'-published.json');
-    // Exporting the effective published version catches stale drafts that were never published.
-    let published=null, exportSucceeded=false;
+    let published;
     try {
-      run(['export:workflow','--id='+source.id,'--published','--output='+publishedPath]);
-      exportSucceeded=true;
-    } catch { /* n8n may fail to export a monitor whose published version is absent. */ }
-    if(exportSucceeded)published=readSingleWorkflow(publishedPath,{allowEmpty:true});
-    const hasExpectedIdentity = workflow => workflow?.id===source.id && workflow.name===source.name;
-    if(published&&!hasExpectedIdentity(published))throw new Error('Published monitor identity mismatch: '+file);
-    const matchesPublished = workflow => hasExpectedIdentity(workflow) &&
-      Array.isArray(workflow.nodes) && definition(workflow)===definition(source);
-    if (!matchesPublished(published)) {
-      run(['publish:workflow','--id='+source.id]);
-      // The CLI exit code alone does not establish which definition is effective.
-      // Use a new export path so the earlier, stale export cannot satisfy the check.
-      const verifiedPath = path.join(workDir,source.id+'-verified.json');
+      published=exportWorkflow(source.id,path.join(workDir,source.id+'-published.json'),true);
+    } catch {
+      throw new Error('Published monitor export could not be verified; left unchanged: '+file);
+    }
+    if(!hasExpectedIdentity(published,source))throw new Error('Published monitor identity mismatch: '+file);
+    if(!hasDefinition(published)||published.active!==true||
+       published.activeVersionId!==editor.activeVersionId||published.versionId!==editor.activeVersionId) {
+      throw new Error('Published monitor version cannot be confirmed; left unchanged: '+file);
+    }
+    // The pinned n8n CLI import clears activeVersionId on existing workflows.
+    // A drifted editor requires supervised repair, not an outage-producing import.
+    if(!hasDefinition(editor)||definition(editor)!==definition(source)) {
+      throw new Error('Monitor editor differs from the approved source; manual repair required: '+file);
+    }
+    return {file,source,editorVersion:editor.versionId,needsPublish:definition(published)!==definition(source)};
+  });
+  for(const {file,source,editorVersion,needsPublish} of plans) {
+    if(needsPublish) {
+      // A concurrent editor change must not substitute a newer, unreviewed version.
+      run(['publish:workflow','--id='+source.id,'--versionId='+editorVersion]);
+      const verifiedPath=path.join(workDir,source.id+'-verified.json');
       try {
-        run(['export:workflow','--id='+source.id,'--published','--output='+verifiedPath]);
-        const verified=readSingleWorkflow(verifiedPath);
-        if(!matchesPublished(verified))throw new Error('Published monitor definition differs');
+        const verified=exportWorkflow(source.id,verifiedPath,true);
+        if(!hasExpectedIdentity(verified,source)||!hasDefinition(verified)||verified.active!==true||
+           verified.versionId!==editorVersion||verified.activeVersionId!==editorVersion||
+           definition(verified)!==definition(source))throw new Error('Published monitor definition differs');
       } catch {
         throw new Error('Published monitor verification failed: '+file);
       }
@@ -183,7 +198,7 @@ function main() {
     const result=spawnSync(executable,args,{encoding:'utf8',timeout:120000,env:process.env,maxBuffer:4*1024*1024});
     if(result.error||result.status!==0)throw new Error('n8n CLI '+args[0]+' failed; workflow data and credentials omitted');
   };
-  try { reconcile({run,read:p=>fs.readFileSync(p,'utf8'),write:(p,s)=>fs.writeFileSync(p,s,{mode:0o600}),sourceDir:path.resolve(__dirname,'../docs/n8n'),workDir}); }
+  try { reconcile({run,read:p=>fs.readFileSync(p,'utf8'),sourceDir:path.resolve(__dirname,'../docs/n8n'),workDir}); }
   finally { fs.rmSync(workDir,{recursive:true,force:true}); }
 }
 if (require.main===module) { try {main()} catch(error){console.error(error.message);process.exitCode=1;} }

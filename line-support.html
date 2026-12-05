@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINE 未解答問題｜仙加味</title>
+<link rel="stylesheet" href="/assets/css/internal-app.css">
+<main class="main">
+  <a href="/erp.html">返回營運中控</a>
+  <h1>LINE 未解答問題</h1>
+  <p>此處顯示問題分類及統計資料。</p>
+  <p id="support-status" role="status">讀取中…</p>
+  <label>搜尋分類 <input id="support-search" type="search" maxlength="80"></label>
+  <label>處理狀態 <select id="support-filter"><option value="">全部</option></select></label>
+  <table>
+    <thead><tr><th>分類</th><th>累計次數</th><th>最後出現</th><th>處理狀態</th><th>知識庫</th></tr></thead>
+    <tbody id="support-topics"></tbody>
+  </table>
+  <section id="knowledge-editor" hidden>
+    <h2 id="knowledge-category"></h2>
+    <p>請填入去識別化的常見問題及回答。請勿貼入私人聊天內容。</p>
+    <label>問題 <textarea id="knowledge-question" maxlength="300"></textarea></label>
+    <label>回答 <textarea id="knowledge-answer" maxlength="1500"></textarea></label>
+    <button type="button" id="knowledge-save">儲存草稿</button>
+    <button type="button" id="knowledge-approve">核准已儲存草稿</button>
+    <button type="button" id="knowledge-return">退回草稿</button>
+    <p role="status" id="knowledge-status"></p>
+    <h3>操作紀錄</h3>
+    <ol id="knowledge-history"></ol>
+  </section>
+</main>
+<script src="/assets/js/line-support-topics.js" defer></script>
+</html>

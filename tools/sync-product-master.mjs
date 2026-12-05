@@ -27,8 +27,10 @@ async function fetchMaster(){
   return master;
 }
 
+const OPTIONAL_EDITOR_USAGE_IDS=new Set(['luerong-fen']);
+
 function selected(source){
-  const usagePrimary=String(source?.usagePrimary||source?.usage?.[0]||'').trim();
+  const usagePrimary=OPTIONAL_EDITOR_USAGE_IDS.has(source.id)?'':String(source?.usagePrimary||source?.usage?.[0]||'').trim();
   const usageAdjustment=String(source?.usageAdjustment||source?.usage?.find?.(item=>String(item||'').trim()==='可依個人需求調整')||'').trim();
   const detailUnitApprox=String(source?.detailUnitApprox||source?.detail||'').trim();
   return {
@@ -36,6 +38,8 @@ function selected(source){
     name:source.name,
     allowedSpecs:[source.specification],
     ingredients:[...(source.ingredients||[])],
+    usage:[...(source.usage||[])],
+    ...(Array.isArray(source.storage)?{storage:[...source.storage]}:{}),
     ...(usagePrimary?{usagePrimary}:{}),
     ...(usageAdjustment?{usageAdjustment}:{}),
     ...(source.usageTiming?{usageTiming:source.usageTiming}:{}),
@@ -45,14 +49,23 @@ function selected(source){
 
 function render(master){
   const products=master.products.map(selected);
-  const lines=products.map(product=>`  Object.freeze(${JSON.stringify(product).replace('"allowedSpecs":[','"allowedSpecs":Object.freeze([').replace('],"ingredients"',']),"ingredients"').replace('"ingredients":[','"ingredients":Object.freeze([').replace(/](,"usagePrimary"|,"usageAdjustment"|,"usageTiming"|,"detailUnitApprox"|})/,'])$1')})`);
+  const freezeFields=new Set(['allowedSpecs','ingredients','usage','storage']);
+  const lines=products.map(product=>{
+    const fields=Object.entries(product).map(([name,value])=>{
+      const content=JSON.stringify(value);
+      return JSON.stringify(name)+':'+(freezeFields.has(name)?'Object.freeze('+content+')':content);
+    });
+    return '  Object.freeze({'+fields.join(',')+'})';
+  });
   return `// AUTO-GENERATED FROM ${MASTER_URL}\n// Do not hand-edit product facts here. Run: npm run sync:product-master\n// Website public authority follows the latest public product master; ERP may retain additional internal/deferred records elsewhere.\nexport const PRODUCT_MASTER_META=Object.freeze({\n  authority:${JSON.stringify(master.authority)},\n  version:${JSON.stringify(master.version)},\n  source:${JSON.stringify(MASTER_URL)},\n  productCount:${master.productCount}\n});\n\nexport const PRODUCTS=Object.freeze([\n${lines.join(',\n')}\n]);\n`;
 }
 
 function renderClient(master){
   const products=master.products.map(source=>({
     ...selected(source),spec:source.specification,
-    usagePrimary:[...(source.usage||[]).slice(0,1),source.usageAdjustment||source.usage?.find(x=>x==='可依個人需求調整'),source.usageTiming]
+    // Keep the editor’s pre-existing validation requirement small; optional
+    // advice belongs in usage and must not invalidate existing records.
+    usagePrimary: OPTIONAL_EDITOR_USAGE_IDS.has(source.id)?'':[...(source.usage||[]).slice(0,1),source.usageAdjustment||source.usage?.find(x=>x==='可依個人需求調整'),source.usageTiming]
       .map(value=>String(value||'').trim()).filter(Boolean)
       .reduce((parts,value)=>parts.some(part=>part.includes(value))?parts:[...parts,value],[]).join('；')
   }));
@@ -73,6 +86,8 @@ async function assertSnapshot(master){
     name:product.name,
     allowedSpecs:[...(product.allowedSpecs||[])],
     ingredients:[...(product.ingredients||[])],
+    usage:[...(product.usage||[])],
+    ...(Array.isArray(product.storage)?{storage:[...product.storage]}:{}),
     ...(product.usagePrimary?{usagePrimary:product.usagePrimary}:{}),
     ...(product.usageAdjustment?{usageAdjustment:product.usageAdjustment}:{}),
     ...(product.usageTiming?{usageTiming:product.usageTiming}:{}),
