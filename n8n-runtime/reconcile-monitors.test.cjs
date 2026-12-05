@@ -35,7 +35,7 @@ test('Code node is restricted to local calculations, not env/secrets/network acc
     validateMutated(f,s=>{s.nodes.find(n=>n.type.endsWith('code')).parameters.jsCode=payload});
   }
 });
-function exercise(change,{publishUpdates=true,publishedReadbackFails=false}={}){
+function exercise(change,{publishUpdates=true,publishedReadbackFails=false,transformExport,commandLog}={}){
   const store=new Map(),commands=[],written=new Map();
   for(const file of MONITORS){
     const src=clone(sources[file]);
@@ -45,12 +45,15 @@ function exercise(change,{publishUpdates=true,publishedReadbackFails=false}={}){
   const io={
     run(args){
       commands.push(args);
+      commandLog?.push(args);
       const id=args.find(a=>a.startsWith('--id='))?.slice(5);
       if(args[0]==='export:workflow'){
         const item=store.get(id);
         if(!item)throw Error('mock missing monitor');
         if(publishedReadbackFails&&args.some(a=>a.endsWith('-verified.json')))throw Error('mock readback unavailable');
-        written.set(args.find(a=>a.startsWith('--output=')).slice(9),JSON.stringify([clone(args.includes('--published')?item.published:item.editor)]));
+        const output=args.find(a=>a.startsWith('--output=')).slice(9);
+        const entries=[clone(args.includes('--published')?item.published:item.editor)];
+        written.set(output,JSON.stringify(transformExport?transformExport({args,id,output,entries}):entries));
       }else if(args[0]==='import:workflow'){
         const imported=JSON.parse(written.get(args.find(a=>a.startsWith('--input=')).slice(8)))[0];
         store.get(imported.id).editor=imported;
@@ -101,6 +104,33 @@ test('successful publish command cannot mask an unchanged or unreadable active d
   const drift=store=>{store.get(sources[MONITORS[1]].id).published.nodes.find(n=>n.type.endsWith('httpRequest')).parameters.url='https://old.example.test';};
   assert.throws(()=>exercise(drift,{publishUpdates:false}),/Published monitor verification failed: 03-product-ai-geo-audit\.json/);
   assert.throws(()=>exercise(drift,{publishedReadbackFails:true}),/Published monitor verification failed: 03-product-ai-geo-audit\.json/);
+});
+test('scoped export with extra initial entries fails closed rather than republishing',()=>{
+  const commands=[];
+  assert.throws(()=>exercise(null,{
+    commandLog:commands,
+    transformExport({args,entries}){return args.includes('--published')?[...entries,clone(entries[0])]:entries;}
+  }),/Expected exactly one exported n8n workflow/);
+  assert.ok(commands.every(args=>args[0]==='export:workflow'));
+  commands.length=0;
+  assert.throws(()=>exercise(null,{
+    commandLog:commands,
+    transformExport({args,entries}){return args.includes('--published')?[{...entries[0],id:'other'}]:entries;}
+  }),/Published monitor identity mismatch/);
+  assert.ok(commands.every(args=>args[0]==='export:workflow'));
+});
+test('post-maintenance readback rejects unrelated, extra or missing entries',()=>{
+  const drift=store=>{store.get(sources[MONITORS[1]].id).published.nodes.find(n=>n.type.endsWith('httpRequest')).parameters.url='https://old.example.test';};
+  for(const rewrite of [
+    entries=>[{...entries[0],id:'unrelated-workflow'}],
+    entries=>[{...entries[0],name:'unrelated workflow'}],
+    entries=>[...entries,clone(entries[0])],
+    ()=>[]
+  ]) {
+    assert.throws(()=>exercise(drift,{
+      transformExport({output,entries}){return output.endsWith('-verified.json')?rewrite(entries):entries;}
+    }),/Published monitor verification failed: 03-product-ai-geo-audit\.json/);
+  }
 });
 test('invalid later monitor definition blocks all subprocesses and all partial writes',()=>{
   const bad=clone(sources[MONITORS[2]]);
