@@ -69,3 +69,11 @@ test('research brief provenance remains traceable and non-publishing',()=>{
   }
  }
 });
+
+test('practical food guidance covers the entire knowledge pool without making it publishable',()=>{
+ const policy=bank.editorialPolicy.practicalFoodUse;
+ for(const term of ['首次少量','沖泡水量','食用次數','開封保存期限','未知數據不猜','個別食療建議'])assert.ok(policy.includes(term),term);
+ assert.ok(bank.editorialPolicy.practicalFoodUseReviewFields.length>=10);
+ assert.ok(bank.topics.find(t=>t.id==='hanfang-knowledge-029').researchBrief);
+ for(const t of bank.topics)assert.equal(t.seedToReview,false);
+});

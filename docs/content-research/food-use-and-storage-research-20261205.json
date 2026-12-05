@@ -1,0 +1,46 @@
+{
+  "schema": "xianjiawei-content-research-v1",
+  "checkedDate": "2026-12-05",
+  "releaseAllowed": false,
+  "topicIds": [
+    "hanfang-knowledge-029"
+  ],
+  "sources": [
+    {
+      "id": "tfda-label-article28",
+      "type": "official",
+      "url": "https://www.fda.gov.tw/TC/siteContent.aspx?sid=12345",
+      "access": "全文可讀，2024-10-15維護",
+      "rights": "僅摘要事實，保留來源，不複製圖文",
+      "supports": [
+        "食品標示與廣告不得不實誇張或醫療效能宣稱"
+      ]
+    },
+    {
+      "id": "tfda-ready-food-1037",
+      "type": "official",
+      "url": "https://www.fda.gov.tw/TC/PublishOtherEpaperContent.aspx?id=1577&r=473500876&tid=5289",
+      "access": "2025-08-01全文可讀，冷藏即食雞胸肉專題",
+      "rights": "不改製官方圖文，僅記錄事實與來源",
+      "supports": [
+        "特定冷藏即食食品開封後儘速食用",
+        "選購時核對有效日期與保存方式"
+      ],
+      "limitations": "其特定保存溫度、24小時與加熱條件不外推至其他食品"
+    },
+    {
+      "id": "tfda-opened-food-summary",
+      "type": "official",
+      "url": "https://www.fda.gov.tw/tc/PublishOtherEpaperContent.aspx?id=1624&r=1549341618&tid=5660",
+      "access": "公開搜尋摘要可讀，原頁本輪不可讀",
+      "rights": "不複製圖文，保留待核對",
+      "supports": [],
+      "limitations": "全文及具體食物保存條件待核對"
+    }
+  ],
+  "limitations": [
+    "不推定其他食品或產品開封保存期限",
+    "不提供通用克數、醫療用途或個人化食療",
+    "未完成圖片、歷史去重或發布授權"
+  ]
+}
