@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {PRODUCTS} from '../src/product-master-snapshot.js';
+import {validateProductRecord} from '../src/product-authority.js';
 test('ERP current source preserves full portion guidance without changing SKU identity',()=>{
   const map=new Map(PRODUCTS.map(p=>[p.id,p]));
   assert.ok(map.get('guilu-gao').usage.some(x=>x.includes('玻璃小彈珠')));
@@ -63,4 +64,16 @@ test('actual ERP product editor accepts existing short usage and fills the optio
     assert.equal(form.elements.usage.value.includes(p.usage.at(-1)),true);
     handlers.submit(submitEvent);
   }
+});
+
+test('backend allows unrelated edits to pre-existing product records with short or optional guidance',()=>{
+  for (const item of [
+    {name:'龜鹿膏',specification:'100g／罐',usage:'食用時間可依個人使用習慣與作息時間安排'},
+    {name:'龜鹿飲30cc玻璃罐',specification:'30cc／罐（小玻璃罐）',usage:'每日 1～2 罐，可依個人需求調整；飲用時間可依個人使用習慣與作息時間安排'},
+    {name:'龜鹿飲180cc鋁袋',specification:'180cc／包（鋁袋）',usage:'每日一包；飲用時間可依個人使用習慣與作息時間安排'},
+    {name:'鹿茸粉',specification:'75g／罐',usage:'依習慣加入溫開水'},
+  ]) assert.deepEqual(validateProductRecord({...item,notes:'僅更新內部備註'}),[]);
+  const powder=PRODUCTS.find(p=>p.id==='luerong-fen');
+  assert.equal(powder.usagePrimary,undefined);
+  assert.ok(powder.usage.some(line=>line.includes('依個人習慣及包裝標示')));
 });

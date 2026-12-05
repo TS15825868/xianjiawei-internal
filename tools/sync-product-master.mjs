@@ -27,8 +27,10 @@ async function fetchMaster(){
   return master;
 }
 
+const OPTIONAL_EDITOR_USAGE_IDS=new Set(['luerong-fen']);
+
 function selected(source){
-  const usagePrimary=String(source?.usagePrimary||source?.usage?.[0]||'').trim();
+  const usagePrimary=OPTIONAL_EDITOR_USAGE_IDS.has(source.id)?'':String(source?.usagePrimary||source?.usage?.[0]||'').trim();
   const usageAdjustment=String(source?.usageAdjustment||source?.usage?.find?.(item=>String(item||'').trim()==='可依個人需求調整')||'').trim();
   const detailUnitApprox=String(source?.detailUnitApprox||source?.detail||'').trim();
   return {
@@ -55,7 +57,7 @@ function renderClient(master){
     ...selected(source),spec:source.specification,
     // Keep the editor’s pre-existing validation requirement small; optional
     // advice belongs in usage and must not invalidate existing records.
-    usagePrimary: source.id==='luerong-fen'?'':[...(source.usage||[]).slice(0,1),source.usageAdjustment||source.usage?.find(x=>x==='可依個人需求調整'),source.usageTiming]
+    usagePrimary: OPTIONAL_EDITOR_USAGE_IDS.has(source.id)?'':[...(source.usage||[]).slice(0,1),source.usageAdjustment||source.usage?.find(x=>x==='可依個人需求調整'),source.usageTiming]
       .map(value=>String(value||'').trim()).filter(Boolean)
       .reduce((parts,value)=>parts.some(part=>part.includes(value))?parts:[...parts,value],[]).join('；')
   }));
