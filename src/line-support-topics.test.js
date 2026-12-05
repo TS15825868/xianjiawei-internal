@@ -155,3 +155,52 @@ test('Default bridge fetch keeps the Workers global receiver and uses an abort s
   const failure=await lineSupportTopics(request(),env,{authenticate:owner,fetcher:async()=>{throw Error('network');}});
   assert.deepEqual(await failure.json(),{code:'support_store_unavailable',reason:'bridge_transport'});
 });
+
+
+test('approved knowledge preview is staff-only and never falls back to older text',async(t)=>{
+  const sqlite=new DatabaseSync(':memory:');
+  t.after(()=>sqlite.close());
+  sqlite.exec(readFileSync(new URL('../docs/cloudflare-line-support-knowledge-schema.sql',import.meta.url),'utf8'));
+  const env={DB:{prepare(sql){const statement=sqlite.prepare(sql);return {
+    bind(...args){return {first:async()=>statement.get(...args),all:async()=>({results:statement.all(...args)})};}
+  };}}};
+  const previewUrl=knowledgeUrl+'&view=approved';
+  const expected=async(pending,status,body)=>{
+    const response=await pending;
+    assert.equal(response.status,status);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.deepEqual(await response.json(),body);
+  };
+  const noDb={get DB(){assert.fail('unexpected database access');}};
+  const query=(url=previewUrl,auth=operator(),db=env)=>lineSupportKnowledge(new Request(url),db,auth);
+  const edit=(action,revision,question,answer)=>lineSupportKnowledge(
+    knowledgePost({action,revision,question,answer}),env,operator());
+  const hidden={approved:null};
+
+  await expected(query(previewUrl,async()=>{throw Error('denied');},noDb),401,{code:'access_required'});
+  await expected(query(previewUrl,operator('staff'),noDb),403,{code:'role_denied'});
+  await expected(query(previewUrl,operator('admin',0),noDb),403,{code:'role_denied'});
+  await expected(query(previewUrl+'&view=approved',operator(),noDb),400,{code:'invalid_view'});
+  await expected(query(knowledgeUrl+'&view=draft',operator(),noDb),400,{code:'invalid_view'});
+
+  await expected(query(),200,hidden);
+  await expected(edit('save',0,'Question','Old approved answer'),201,{revision:1,state:'draft'});
+  await expected(query(),200,hidden);
+  await expected(edit('approve',1),201,{revision:2,state:'approved'});
+  await expected(query(previewUrl,operator('admin')),200,{approved:{
+    category:'shipping',revision:2,question:'Question',answer:'Old approved answer',
+  }});
+  await expected(query(previewUrl.replace('shipping','other')),200,hidden);
+  await expected(edit('save',2,'Question','Private draft answer'),201,{revision:3,state:'draft'});
+  await expected(query(),200,hidden);
+  await expected(edit('approve',1),409,{code:'revision_conflict'});
+  await expected(edit('return',3),201,{revision:4,state:'returned'});
+  await expected(query(),200,hidden);
+  await expected(edit('save',4,'Question','Replacement answer'),201,{revision:5,state:'draft'});
+  await expected(edit('approve',5),201,{revision:6,state:'approved'});
+  await expected(query(),200,{approved:{
+    category:'shipping',revision:6,question:'Question',answer:'Replacement answer',
+  }});
+  await expected(query(previewUrl,operator(),{DB:{prepare(){throw Error('fixture offline');}}}),
+    503,{code:'knowledge_store_unavailable'});
+});
