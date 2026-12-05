@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {randomUUID}=require('node:crypto');
-const {definition,reconcile,MONITORS,validateMonitorSource}=require('./reconcile-monitors.cjs');
+const {parseMaintenanceArgs,definition,reconcile,MONITORS,validateMonitorSource}=require('./reconcile-monitors.cjs');
 const sources=Object.fromEntries(MONITORS.map(file=>[file,JSON.parse(readFileSync(join(__dirname,'../docs/n8n',file),'utf8'))]));
 const clone=value=>JSON.parse(JSON.stringify(value));
 function validateMutated(file,mutate){
@@ -35,12 +35,12 @@ test('Code node is restricted to local calculations, not env/secrets/network acc
     validateMutated(f,s=>{s.nodes.find(n=>n.type.endsWith('code')).parameters.jsCode=payload});
   }
 });
-function exercise(change,{publishUpdates=true,publishedReadbackFails=false,transformExport,commandLog,beforeExport,beforePublish}={}){
+function exercise(change,{publishUpdates=true,publishedReadbackFails=false,transformExport,commandLog,beforeExport,beforePublish,exclusiveOfflineMaintenance=true}={}){
   const store=new Map(),commands=[],written=new Map();
   for(const file of MONITORS){
     const src=clone(sources[file]);
     const versionId=randomUUID();
-    const active={active:true,activeVersionId:versionId,versionId};
+    const active={active:true,isArchived:false,activeVersionId:versionId,versionId};
     store.set(src.id,{editor:{...clone(src),...active},published:{...clone(src),...active}});
   }
   if(change)change(store);
@@ -71,7 +71,7 @@ function exercise(change,{publishUpdates=true,publishedReadbackFails=false,trans
       }else throw Error('unexpected n8n CLI action '+args[0]);
     },
     read(p){return p.startsWith('/source/')?JSON.stringify(sources[p.slice('/source/'.length)]):written.get(p)},
-    sourceDir:'/source',workDir:'/output',log:()=>{}
+    sourceDir:'/source',workDir:'/output',exclusiveOfflineMaintenance,log:()=>{}
   };
   reconcile(io);
   return {commands,store,written};
@@ -102,7 +102,7 @@ test('outdated published version is republished only for affected monitor',()=>{
   assert.ok(publishIndex>=0);
   assert.ok(commands[publishIndex].includes('--versionId='+store.get(sources[MONITORS[1]].id).editor.versionId));
   assert.ok(commands.slice(0,publishIndex).every(args=>args[0]==='export:workflow'));
-  assert.equal(publishIndex,MONITORS.length*2);
+  assert.equal(publishIndex,MONITORS.length*2+2);
   assert.deepEqual(commands[publishIndex+1],[
     'export:workflow','--id='+sources[MONITORS[1]].id,'--published',
     '--output=/output/'+sources[MONITORS[1]].id+'-verified.json'
@@ -134,6 +134,7 @@ test('post-maintenance readback rejects unrelated, extra or missing entries',()=
     entries=>[{...entries[0],name:'unrelated workflow'}],
     entries=>[{...entries[0],versionId:randomUUID()}],
     entries=>[{...entries[0],activeVersionId:randomUUID()}],
+    entries=>[{...entries[0],isArchived:undefined}],
     entries=>[...entries,clone(entries[0])],
     ()=>[]
   ]) {
@@ -170,6 +171,54 @@ test('a confirmed paused monitor is never reactivated',()=>{
   },{commandLog:commands}),/Monitor is not published; left unchanged/);
   assert.equal(commands.length,1);
   assert.ok(commands.every(args=>args[0]==='export:workflow'));
+});
+test('explicit exact CLI maintenance flag is the only opt-in to writes',()=>{
+  assert.equal(parseMaintenanceArgs([]),false);
+  assert.equal(parseMaintenanceArgs(['--exclusive-offline-maintenance']),true);
+  for(const args of [['--publish'],['--exclusive-offline-maintenance','--publish'],['--exclusive-offline-maintenance=true']]){
+    assert.throws(()=>parseMaintenanceArgs(args),/Expected no arguments for check-only/);
+  }
+  const {commands}=exercise(store=>{
+    const item=store.get(sources[MONITORS[0]].id);
+    item.editor.versionId=randomUUID();
+    item.published.nodes[0].name='old';
+  },{exclusiveOfflineMaintenance:false});
+  assert.equal(commands.length,MONITORS.length*2);
+  assert.ok(commands.every(args=>args[0]==='export:workflow'));
+  const files=Object.fromEntries(MONITORS.map(file=>[file,clone(sources[file])]));
+  const version=randomUUID();
+  const logs=[];
+  let output;
+  reconcile({
+    run(args){
+      assert.equal(args[0],'export:workflow');
+      const item=clone(Object.values(files).find(f=>args.includes('--id='+f.id)));
+      if(args.includes('--published'))item.nodes[0].name='stored older definition';
+      output=JSON.stringify([{...item,active:true,isArchived:false,versionId:version,activeVersionId:version}]);
+    },
+    read(p){return p.startsWith('/source/')?JSON.stringify(files[p.slice('/source/'.length)]):output},
+    sourceDir:'/source',workDir:'/output',log:msg=>logs.push(msg)
+  });
+  assert.equal(logs.length,MONITORS.length);
+  assert.ok(logs.every(msg=>msg.startsWith('Check only;')));
+});
+test('last-moment paused, edited, re-published or unreadable snapshot never writes that monitor',()=>{
+  const first=sources[MONITORS[0]].id;
+  const makeDrift=store=>{
+    const item=store.get(first);
+    item.editor.versionId=randomUUID();
+    item.published.nodes[0].name='old';
+  };
+  for(const fixture of [
+    {transformExport({output,entries}){return output.endsWith('-prepublish-editor.json')?[{...entries[0],active:false,activeVersionId:null}]:entries;}},
+    {transformExport({output,entries}){return output.endsWith('-prepublish-editor.json')?[{...entries[0],versionId:randomUUID()}]:entries;}},
+    {transformExport({output,entries}){return output.endsWith('-prepublish-active.json')?[{...entries[0],activeVersionId:randomUUID()}]:entries;}},
+    {beforeExport({output}){if(output.endsWith('-prepublish-active.json'))throw Error('temporary timeout');}}
+  ]){
+    const commands=[];
+    assert.throws(()=>exercise(makeDrift,{...fixture,commandLog:commands}),/Pre-publish monitor state changed or unavailable; left unchanged/);
+    assert.ok(commands.every(args=>args[0]==='export:workflow'));
+  }
 });
 test('a concurrent edit cannot substitute an unapproved version for the approved one',()=>{
   const id=sources[MONITORS[0]].id;
