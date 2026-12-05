@@ -27,6 +27,8 @@ const HOME_PATH='/index.html';
 const ERP_PATH='/erp.html';
 const PUBLISHING_PATH='/publishing.html';
 const SUPPORT_PATH='/social-support.html';
+const LINE_SUPPORT_UI='/line-support.html';
+const LINE_SUPPORT_SCRIPT='/assets/js/line-support-topics.js';
 const SOCIAL_SCHEDULE_POLICY='每週一般 2 篇：週二／週五 10:00；特殊週最多 3 篇，可加週日 10:00（Asia/Taipei）。AI 審核合格後仍須使用者人工核准目前圖文版本，才可設定對外排程；未核准一律不得發布。';
 const SOCIAL_FIXED_FREQUENCY='每週 2 篇（週二／週五 10:00），特殊週最多 3 篇（可加週日 10:00），Asia/Taipei；人工核准後才可排程';
 const SOCIAL_FIRST_PUBLISH_AT='2026-09-04T09:00:00+08:00';
@@ -178,7 +180,7 @@ async function serveAsset(request,env,target){
   const asset=await env.ASSETS.fetch(new Request(url.toString(),{method:'GET',headers:request.headers}));
   if(!asset.ok)return json({error:`${target} 載入失敗`,code:'XJW_ASSET_LOAD_FAILED',status:asset.status},503);
   const headers=new Headers(asset.headers);for(const [k,v] of Object.entries(HEADERS))headers.set(k,v);
-  headers.set('x-xianjiawei-ui',target===HOME_PATH?'home':target===ERP_PATH?'erp':'publishing');
+  headers.set('x-xianjiawei-ui',target===HOME_PATH?'home':target===ERP_PATH?'erp':(target===LINE_SUPPORT_UI||target===LINE_SUPPORT_SCRIPT)?'line-support':'publishing');
   return new Response(asset.body,{status:200,headers});
 }
 async function currentSettings(request,env,ctx){
@@ -255,6 +257,7 @@ export default{
     if(request.method==='GET'&&isErpUi(path))return serveAsset(request,env,ERP_PATH);
     if(request.method==='GET'&&isPublishingUi(path))return serveAsset(request,env,PUBLISHING_PATH);
     if(request.method==='GET'&&isSupportUi(path))return serveAsset(request,env,SUPPORT_PATH);
+    if(request.method==='GET'&&(path===LINE_SUPPORT_UI||path===LINE_SUPPORT_SCRIPT))return serveAsset(request,env,path);
 
     if(maintenance&&request.method==='GET'){
       if(path==='/api/me')return json(maintenanceProfile());
