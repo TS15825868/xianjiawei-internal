@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>仙加味｜商家合作</title>
   <link rel="stylesheet" href="/assets/css/internal-app.css">
-  <script defer src="/assets/js/business-inquiry-management.js?v=20261117-crm-status"></script>
+  <script defer src="/assets/js/business-inquiry-management.js?v=20261205-crm-pagination"></script>
 </head>
 <body>
 <main class="main">
@@ -20,8 +20,8 @@
     <button class="btn primary">搜尋</button>
   </form>
   <p id="message" role="status"></p>
-  <section id="results" aria-label="合作紀錄"></section>
-  <button class="btn" id="more" type="button" hidden>載入更多</button>
+  <section id="results" aria-label="合作紀錄" aria-busy="false"></section>
+  <button class="btn" id="more" type="button" aria-controls="results" hidden>載入更多</button>
 </main>
 </body>
 </html>
