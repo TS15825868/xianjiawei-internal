@@ -116,7 +116,7 @@
     if(!spec.value.trim())spec.value=item.spec;
     if(ingredients&&!ingredients.value.trim())ingredients.value=item.ingredients.join('、');
     if(usage&&!usage.value.trim()){
-      const lines=[item.usagePrimary,...(Array.isArray(item.usage)?item.usage:[])];
+      const lines=[item.usagePrimary,...(Array.isArray(item.usage)?item.usage:[]),...(Array.isArray(item.storage)?item.storage:[])];
       usage.value=lines.map(line=>String(line||'').trim()).filter(Boolean)
         .reduce((parts,line)=>parts.some(part=>part.includes(line))?parts:[...parts,line],[]).join('；');
     }

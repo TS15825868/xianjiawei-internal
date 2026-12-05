@@ -9,7 +9,13 @@ test('ERP current source preserves full portion guidance without changing SKU id
   assert.ok(map.get('guilu-gao').usage.some(x=>x.includes('玻璃小彈珠')));
   assert.ok(map.get('guilu-drink-30').usage.some(x=>x.includes('選購 11 罐')&&x.includes('11 次')));
   const drink180=map.get('guilu-drink-180').usage;
-  assert.ok(drink180.includes('開封後請儘速飲用完畢'));
+  assert.ok(map.get('guilu-drink-180').storage.includes('開封後請儘速飲用完畢'));
+  assert.ok(map.get('guilu-drink-30').storage.includes('開罐後請儘速飲用完畢'));
+  for(const id of ['guilu-drink-30','guilu-drink-180']){
+    const p=map.get(id);
+    assert.ok(p.storage.length>=1);
+    assert.ok(p.storage.every(line=>!p.usage.includes(line)));
+  }
   assert.ok(drink180.some(x=>x.includes('選購 11 包')&&x.includes('11 天')));
   const unverifiedStorage=/(分[兩二2]次|22\s*次|隔夜|留到隔天)/;
   assert.doesNotMatch(drink180.join('\n'),unverifiedStorage);
@@ -20,9 +26,9 @@ test('ERP current source preserves full portion guidance without changing SKU id
   const sandbox={window:{}};
   vm.runInNewContext(fs.readFileSync('assets/js/current-public-product-master.js','utf8'),sandbox);
   const actual=JSON.parse(JSON.stringify(sandbox.window.XJW_CURRENT_PUBLIC_PRODUCTS));
-  for(const p of actual)assert.deepEqual(p.usage,map.get(p.id).usage);
+  for(const p of actual){assert.deepEqual(p.usage,map.get(p.id).usage);assert.deepEqual(p.storage,map.get(p.id).storage);}
   const mirror=JSON.parse(fs.readFileSync('assets/data/public-product-master-v20260820.json','utf8'));
-  for(const p of mirror.products)assert.deepEqual(p.usage,map.get(p.id).usage);
+  for(const p of mirror.products){assert.deepEqual(p.usage,map.get(p.id).usage);assert.deepEqual(p.storage,map.get(p.id).storage);}
 });
 
 test('actual ERP product editor accepts existing short usage and fills the optional new guidance only when blank',()=>{
@@ -62,6 +68,7 @@ test('actual ERP product editor accepts existing short usage and fills the optio
     form.elements.usage.value='';
     handlers.blur({target:{form}});
     assert.equal(form.elements.usage.value.includes(p.usage.at(-1)),true);
+    if(p.storage)assert.equal(form.elements.usage.value.includes(p.storage.at(-1)),true);
     handlers.submit(submitEvent);
   }
 });

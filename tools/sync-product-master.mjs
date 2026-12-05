@@ -39,6 +39,7 @@ function selected(source){
     allowedSpecs:[source.specification],
     ingredients:[...(source.ingredients||[])],
     usage:[...(source.usage||[])],
+    ...(Array.isArray(source.storage)?{storage:[...source.storage]}:{}),
     ...(usagePrimary?{usagePrimary}:{}),
     ...(usageAdjustment?{usageAdjustment}:{}),
     ...(source.usageTiming?{usageTiming:source.usageTiming}:{}),
@@ -48,7 +49,14 @@ function selected(source){
 
 function render(master){
   const products=master.products.map(selected);
-  const lines=products.map(product=>`  Object.freeze(${JSON.stringify(product).replace('"allowedSpecs":[','"allowedSpecs":Object.freeze([').replace('],"ingredients"',']),"ingredients"').replace('"ingredients":[','"ingredients":Object.freeze([').replace('],"usage"',']),"usage"').replace('"usage":[','"usage":Object.freeze([').replace(/](,"usagePrimary"|,"usageAdjustment"|,"usageTiming"|,"detailUnitApprox"|})/,'])$1')})`);
+  const freezeFields=new Set(['allowedSpecs','ingredients','usage','storage']);
+  const lines=products.map(product=>{
+    const fields=Object.entries(product).map(([name,value])=>{
+      const content=JSON.stringify(value);
+      return JSON.stringify(name)+':'+(freezeFields.has(name)?'Object.freeze('+content+')':content);
+    });
+    return '  Object.freeze({'+fields.join(',')+'})';
+  });
   return `// AUTO-GENERATED FROM ${MASTER_URL}\n// Do not hand-edit product facts here. Run: npm run sync:product-master\n// Website public authority follows the latest public product master; ERP may retain additional internal/deferred records elsewhere.\nexport const PRODUCT_MASTER_META=Object.freeze({\n  authority:${JSON.stringify(master.authority)},\n  version:${JSON.stringify(master.version)},\n  source:${JSON.stringify(MASTER_URL)},\n  productCount:${master.productCount}\n});\n\nexport const PRODUCTS=Object.freeze([\n${lines.join(',\n')}\n]);\n`;
 }
 
@@ -79,6 +87,7 @@ async function assertSnapshot(master){
     allowedSpecs:[...(product.allowedSpecs||[])],
     ingredients:[...(product.ingredients||[])],
     usage:[...(product.usage||[])],
+    ...(Array.isArray(product.storage)?{storage:[...product.storage]}:{}),
     ...(product.usagePrimary?{usagePrimary:product.usagePrimary}:{}),
     ...(product.usageAdjustment?{usageAdjustment:product.usageAdjustment}:{}),
     ...(product.usageTiming?{usageTiming:product.usageTiming}:{}),
