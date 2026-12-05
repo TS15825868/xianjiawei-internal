@@ -23,3 +23,44 @@ test('ERP current source preserves full portion guidance without changing SKU id
   const mirror=JSON.parse(fs.readFileSync('assets/data/public-product-master-v20260820.json','utf8'));
   for(const p of mirror.products)assert.deepEqual(p.usage,map.get(p.id).usage);
 });
+
+test('actual ERP product editor accepts existing short usage and fills the optional new guidance only when blank',()=>{
+  const handlers={};
+  const context={
+    window:{addEventListener(){}},location:{hash:'#products'},alert(){},
+    document:{addEventListener(type,handler){handlers[type]=handler;},getElementById(){return null;},querySelectorAll(){return [];},documentElement:{}},
+    MutationObserver:class{observe(){}},
+    HTMLFormElement:class{},
+    FormData:class{constructor(form){this.elements=form.elements;} get(field){return this.elements[field]?.value??null;}},
+  };
+  vm.runInNewContext(fs.readFileSync('assets/js/current-public-product-master.js','utf8'),context);
+  const generated=JSON.parse(JSON.stringify(context.window.XJW_CURRENT_PUBLIC_PRODUCTS));
+  const expectedShort={
+    'guilu-gao':'食用時間可依個人使用習慣與作息時間安排',
+    'guilu-drink-30':'每日 1～2 罐，可依個人需求調整；飲用時間可依個人使用習慣與作息時間安排',
+    'guilu-drink-180':'每日一包；飲用時間可依個人使用習慣與作息時間安排',
+    'luerong-fen':'',
+  };
+  vm.runInNewContext(fs.readFileSync('assets/js/product-authority-guard.js','utf8'),context);
+  const input = value => ({value});
+  for(const p of generated){
+    const short=expectedShort[p.id];
+    assert.equal(p.usagePrimary,short);
+    const form=new context.HTMLFormElement();
+    form.id='recordForm';
+    const legacyUsage=short||'依習慣加入溫開水';
+    form.elements={name:input(p.name),specification:input(p.spec),ingredients:input(''),usage:input(legacyUsage)};
+    handlers.blur({target:{form}});
+    assert.equal(form.elements.usage.value,legacyUsage);
+    const submitEvent={
+      target:form,
+      preventDefault(){assert.fail('Existing short usage must not block saving: '+p.id);},
+      stopImmediatePropagation(){assert.fail('Existing short usage must not block saving: '+p.id);},
+    };
+    handlers.submit(submitEvent);
+    form.elements.usage.value='';
+    handlers.blur({target:{form}});
+    assert.equal(form.elements.usage.value.includes(p.usage.at(-1)),true);
+    handlers.submit(submitEvent);
+  }
+});

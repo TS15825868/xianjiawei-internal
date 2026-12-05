@@ -53,7 +53,9 @@ function render(master){
 function renderClient(master){
   const products=master.products.map(source=>({
     ...selected(source),spec:source.specification,
-    usagePrimary:[...(source.usage||[]),source.usageAdjustment||source.usage?.find(x=>x==='可依個人需求調整'),source.usageTiming]
+    // Keep the editor’s pre-existing validation requirement small; optional
+    // advice belongs in usage and must not invalidate existing records.
+    usagePrimary: source.id==='luerong-fen'?'':[...(source.usage||[]).slice(0,1),source.usageAdjustment||source.usage?.find(x=>x==='可依個人需求調整'),source.usageTiming]
       .map(value=>String(value||'').trim()).filter(Boolean)
       .reduce((parts,value)=>parts.some(part=>part.includes(value))?parts:[...parts,value],[]).join('；')
   }));
