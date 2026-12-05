@@ -4,6 +4,7 @@ import { lineSupportKnowledge } from './line-support-knowledge.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import fullSystem from './full-system-entry.js';
 import { lineSupportTopics } from './line-support-topics.js';
 const fixture='unit-test-only-hmac-not-a-real-credential';
 const env={LINE_SUPPORT_BRIDGE_SECRET:fixture,LINE_SUPPORT_RENDER_URL:'https://ts-line.onrender.com'};
@@ -53,7 +54,7 @@ test('upstream error and malformed data never become a successful empty result',
   for(const fetcher of [async()=>new Response(null,{status:409}),async()=>Response.json({topics:null}),async()=>{throw Error('timeout')}]) {
     const res=await lineSupportTopics(request(),env,{authenticate:owner,fetcher});
     assert.equal(res.status,503);
-    assert.deepEqual(await res.json(),{code:'support_store_unavailable'});
+    assert.equal((await res.json()).code,'support_store_unavailable');
   }
 });
 
@@ -116,4 +117,25 @@ test('knowledge review persists atomic revisions and operator audit in isolated 
     ['draft',1,'Where does it ship?','Check options.','reviewer@example.invalid']
   ]);
   assert.ok(data.versions.every(row=>Number.isFinite(Date.parse(row.changed_at))));
+});
+
+
+test('LINE support links serve only their own page and client script, not the publishing shell',async()=>{
+  const paths=['/line-support.html','/assets/js/line-support-topics.js'];
+  const calls=[];
+  const env={ASSETS:{fetch:async r=>{calls.push(new URL(r.url).pathname);return new Response('line-support-fixture');}}};
+  for(const path of paths) {
+    const res=await fullSystem.fetch(new Request('https://erp.example.invalid'+path),env,{});
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('x-xianjiawei-ui'),'line-support');
+    assert.equal(await res.text(),'line-support-fixture');
+  }
+  assert.deepEqual(calls,paths);
+});
+test('Only an authenticated operator gets a bounded bridge failure reason, no upstream data',async()=>{
+  for(const [status,reason] of [[401,'bridge_auth'],[503,'support_backend'],[429,'upstream_http']]){
+    const r=await lineSupportTopics(request(),env,{authenticate:owner,fetcher:async()=>new Response('private upstream body ignored',{status})});
+    assert.equal(r.status,503);
+    assert.deepEqual(await r.json(),{code:'support_store_unavailable',reason});
+  }
 });

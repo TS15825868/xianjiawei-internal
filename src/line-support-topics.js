@@ -37,14 +37,17 @@ export async function lineSupportTopics(request, env, { authenticate, fetcher = 
       redirect: 'error',
       signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) return respond({ code: 'support_store_unavailable' }, 503);
+    if (!response.ok) {
+      const reason = response.status === 401 ? 'bridge_auth' : response.status === 503 ? 'support_backend' : 'upstream_http';
+      return respond({ code: 'support_store_unavailable', reason }, 503);
+    }
     const { topics: rows } = await response.json();
-    if (!Array.isArray(rows)) return respond({ code: 'support_store_unavailable' }, 503);
+    if (!Array.isArray(rows)) return respond({ code: 'support_store_unavailable', reason: 'invalid_aggregate_response' }, 503);
     const topics = rows.map(({ category, occurrences, last_seen, review_state }) => ({
       category, occurrences, last_seen, review_state,
     }));
     return respond({ topics });
   } catch {
-    return respond({ code: 'support_store_unavailable' }, 503);
+    return respond({ code: 'support_store_unavailable', reason: 'transport_or_signature' }, 503);
   }
 }
