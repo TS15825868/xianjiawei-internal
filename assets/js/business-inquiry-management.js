@@ -164,6 +164,9 @@ async function load(offset, query) {
   message.textContent = append ? "正在載入更多合作紀錄…" : "正在搜尋合作紀錄…";
   try {
     const response = await fetch(endpoint + "?" + params);
+    if (response.redirected || response.status === 401 || response.status === 403 || response.status === 423) {
+      throw new Error("ACCESS_REQUIRED");
+    }
     if (!response.ok) throw new Error(String(response.status));
     const page = await response.json();
     if (version !== requestVersion) return;
@@ -177,7 +180,7 @@ async function load(offset, query) {
     message.textContent = count ? "已顯示 " + count + " 筆合作紀錄。" : "沒有符合條件的合作紀錄。";
   } catch (error) {
     if (version !== requestVersion) return;
-    if (["401", "403"].includes(error.message)) {
+    if (error.message === "ACCESS_REQUIRED") {
       results.replaceChildren();
       message.textContent = "請登入具備商家合作管理權限的帳號。";
     } else if (append) {
