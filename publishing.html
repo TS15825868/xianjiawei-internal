@@ -29,6 +29,13 @@
     .rules-panel{margin:0 0 16px;border:1px solid #ddd5c7;border-radius:14px;background:#fff;overflow:hidden}
     .rules-panel summary{cursor:pointer;padding:13px 15px;font-weight:800;color:#0b1f3b}
     .rules-panel-content{padding:0 15px 15px;color:#445066;line-height:1.7}
+    .post-quick-filters{margin:0 0 10px;padding:12px 14px;border:1px solid #ddd5c7;border-radius:14px;background:#fff;color:#0b1f3b}
+    .post-quick-filters strong{display:block;margin-bottom:8px}
+    .post-quick-filters-row{display:flex;flex-wrap:wrap;gap:8px}
+    .post-quick-filters-row .btn{min-height:44px;white-space:normal}
+    .post-quick-filters-row [aria-pressed="true"]{background:#0b1f3b;border-color:#0b1f3b;color:#fff}
+    .post-quick-filters-row .btn:focus-visible{outline:2px solid #a52f34;outline-offset:2px}
+    .post-filter-result{margin:8px 0 0;color:#445066;font-size:13px;line-height:1.5}
     .boot-help{display:none;margin:14px 0;padding:14px;border:1px solid #e2aaa6;border-radius:14px;background:#fff3f2;color:#792c27}
     .boot-help.show{display:block}
     .boot-help button{margin-top:8px}
@@ -56,7 +63,17 @@
       <section id="readinessSummary" class="readiness-summary" aria-label="系統健康狀態"><span class="readiness-chip checking"><strong>系統狀態</strong><small>等待核心載入</small></span></section>
       <section id="metrics" class="publish-metrics" aria-label="貼文狀態統計"></section>
       <section id="platformSummary" class="publish-platforms" aria-label="平台授權狀態"></section>
-      <section class="publish-toolbar" aria-label="貼文篩選"><input id="searchInput" type="search" inputmode="search" placeholder="搜尋標題、文案、產品或平台"><select id="statusFilter"><option value="all">全部狀態</option><option value="draft">草稿</option><option value="pending_review">AI品質流程</option><option value="ai_pending">AI預審／發布未授權</option><option value="ai_approved">AI 已核准</option><option value="human_approved">人工已核准</option><option value="scheduled">已排程</option><option value="published">已發布</option><option value="manual_required">需人工核對</option><option value="failed">失敗</option></select><button id="clearFilters" class="btn" type="button">清除篩選</button></section>
+      <section id="postQuickFilters" class="post-quick-filters" aria-label="貼文快速篩選">
+        <strong>工作快選</strong>
+        <div class="post-quick-filters-row">
+          <button class="btn" type="button" data-filter-status="pending_review" aria-pressed="false">待審（AI品質流程）</button>
+          <button class="btn" type="button" disabled data-filter-missing-media aria-pressed="false" aria-describedby="postFilterResult">缺素材（已載入）</button>
+          <button class="btn" type="button" data-filter-status="scheduled" aria-pressed="false">已排程</button>
+          <button class="btn" type="button" data-filter-status="failed" aria-pressed="false">發布失敗</button>
+        </div>
+        <p id="postFilterResult" class="post-filter-result" role="status">缺素材只檢查已載入貼文，不查整個資料庫。</p>
+      </section>
+      <section class="publish-toolbar" aria-label="貼文篩選"><input id="searchInput" aria-label="搜尋貼文" type="search" inputmode="search" placeholder="搜尋標題、文案、產品或平台"><select id="statusFilter" aria-label="貼文狀態"><option value="all">全部狀態</option><option value="draft">草稿</option><option value="pending_review">AI品質流程</option><option value="ai_pending">AI預審／發布未授權</option><option value="ai_approved">AI 已核准</option><option value="human_approved">人工已核准</option><option value="scheduled">已排程</option><option value="published">已發布</option><option value="manual_required">需人工核對</option><option value="failed">失敗</option></select><button id="clearFilters" class="btn" type="button">清除篩選</button></section>
       <div id="app"><div id="listRoot"><section class="loading-card">正在載入貼文中心…</section></div></div>
       <section id="bootHelp" class="boot-help"><strong>貼文中心尚未完成載入。</strong><div id="bootHelpText">請按「重新連線」。如果出現登入提示，完成 Cloudflare Access 登入後再按「重新連線」；重新連線只更新資料，不會刪除貼文。</div><button class="btn primary" type="button" data-refresh>重新連線</button></section>
     </main>
@@ -140,7 +157,7 @@
     })();
   </script>
   <script defer src="/assets/js/device-image-upload.js?v=20260916-consolidated-v3"></script>
-  <script defer src="/assets/js/publishing-app-v2.js?v=20261130-owner-immediate-v3"></script>
+  <script defer src="/assets/js/publishing-app-v2.js?v=20261210-quick-filters-v1"></script>
   <script defer src="/assets/js/publishing-review-gate.js?v=20261130-owner-immediate-v11"></script>
 <script src="/assets/js/metricool-free-status.js?v=20261028-evidence-status-v3" defer></script>
 <script defer src="/assets/js/private-mascot-owner-ui.js?v=20261204-v1"></script>

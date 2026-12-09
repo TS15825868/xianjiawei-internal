@@ -1,4 +1,4 @@
-const state={me:null,items:[],total:0,counts:{},filter:'',status:'all',loading:false,loadingAll:false,queuedLoad:null,platforms:null,loadId:0,maintenanceReadonly:false};
+const state={me:null,items:[],total:0,counts:{},filter:'',status:'all',missingMedia:false,listLoaded:false,loading:false,loadingAll:false,queuedLoad:null,platforms:null,loadId:0,maintenanceReadonly:false};
 const PAGE_SIZE=(window.matchMedia&&window.matchMedia('(max-width:720px)').matches)?6:18;
 const CUSTOMER_INTERNAL_TERMS=['待審核','人工審核','16項','核准','不自動排程','不自動發布','貼文中心','發布中心','ERP','products-v3','守門員','母庫','資料庫','D1','Worker','GitHub','Workflow','候選圖','回填','重新生成','ChatGPT','不重畫','圖片呈現時','看圖片時','產品圖片','版面效果','產品本體','誤畫','正式原圖','正式產品原圖','正式比例','正式包裝','目前正式','最新確認','此類貼文需確認','舊的300g','舊版','debug','TODO','placeholder','假資料','Cloudflare','API Token','Secret','Repository','Repo','commit','deploy','部署','快取版本','測試資料','內部檢查','客戶實際會看到的文案','產品原圖','正式資訊','正式說明'];
 const $=(s,r=document)=>r.querySelector(s);
@@ -243,16 +243,45 @@ function markBrokenImages(root){
   });
 }
 
+function hasAttachedMedia(post){
+  const present=value=>typeof value==='string'&&value.trim().length>0;
+  return [post.image_url,post.video_url,post.media_url].some(present)||
+    (Array.isArray(post.media_set)&&post.media_set.some(item=>present(item?.url)));
+}
+
+function renderQuickFilters(){
+  const group=$('#postQuickFilters');
+  if(!group)return;
+  $$('[data-filter-status]',group).forEach(button=>button.setAttribute('aria-pressed',String(state.status===button.dataset.filterStatus)));
+  const missing=$('[data-filter-missing-media]',group);
+  if(missing){
+    missing.disabled=!state.listLoaded;
+    missing.setAttribute('aria-pressed',String(state.missingMedia));
+  }
+  const note=$('#postFilterResult');
+  if(note){
+    const message=state.missingMedia&&state.listLoaded
+      ?`已載入 ${state.items.length}／${state.total} 篇，其中 ${state.items.filter(post=>!hasAttachedMedia(post)).length} 篇尚未附圖片或影片；未載入的貼文不包含在內。`
+      :'缺素材只檢查已載入貼文，不查整個資料庫。';
+    if(note.textContent!==message)note.textContent=message;
+  }
+}
+
 function renderList(){
   const root=$('#listRoot');
-  if(!root)return;
-  const signature=JSON.stringify([state.status,state.filter,state.total,state.loadingAll,state.items.map(p=>[p.id,p.updated_at,p.status,p.image_url])]);
+  if(!root||!state.listLoaded)return;
+  renderQuickFilters();
+  const visible=state.missingMedia?state.items.filter(post=>!hasAttachedMedia(post)):state.items;
+  const signature=JSON.stringify([state.status,state.filter,state.missingMedia,state.total,state.loadingAll,state.items.map(p=>[p.id,p.updated_at,p.status,p.image_url,hasAttachedMedia(p)])]);
   if(root.dataset.renderSignature===signature){renderMetrics();return;}
   root.dataset.renderSignature=signature;
   const remaining=Math.max(0,state.total-state.items.length);
-  root.innerHTML=state.items.length
-    ?`<div class="xjw-list">${state.items.map(card).join('')}</div>${remaining>0?`<div class="publish-load-more"><button class="btn primary" data-load-more ${state.loadingAll?'disabled':''}>載入下一批 ${Math.min(PAGE_SIZE,remaining)} 篇</button><button class="btn" data-load-all ${state.loadingAll?'disabled':''}>${state.loadingAll?'正在載入全部貼文…':`載入全部剩餘 ${remaining} 篇`}</button></div>`:''}`
-    :'<section class="card empty-state"><h3>沒有符合條件的貼文</h3><p>可調整搜尋／狀態條件，或新增貼文草稿。</p></section>';
+  const list=visible.length
+    ?`<div class="xjw-list">${visible.map(card).join('')}</div>`
+    :state.missingMedia
+      ?'<section class="card empty-state"><h3>已載入的貼文沒有缺素材</h3><p>如有剩餘貼文可載入下一批，或關閉缺素材篩選。</p></section>'
+      :'<section class="card empty-state"><h3>沒有符合條件的貼文</h3><p>可調整搜尋／狀態條件，或新增貼文草稿。</p></section>';
+  root.innerHTML=list+(remaining>0?`<div class="publish-load-more"><button class="btn primary" data-load-more ${state.loadingAll?'disabled':''}>載入下一批 ${Math.min(PAGE_SIZE,remaining)} 篇</button><button class="btn" data-load-all ${state.loadingAll?'disabled':''}>${state.loadingAll?'正在載入全部貼文…':`載入全部剩餘 ${remaining} 篇`}</button></div>`:'');
   renderMetrics();
   markBrokenImages(root);
   requestAnimationFrame(()=>document.dispatchEvent(new CustomEvent('xjw-publishing-list-rendered')));
@@ -302,6 +331,7 @@ async function load({append=false,batchSize=PAGE_SIZE}={}){
     state.items=append?[...state.items,...batch.filter(n=>!state.items.some(o=>o.id===n.id))]:batch;
     state.total=Number(data?.total??state.items.length);
     state.counts=data?.counts||state.counts||{};
+    state.listLoaded=true;
     renderList();
     connection(`已連線｜顯示 ${state.items.length}／${state.total} 篇`);
     if(!append)loadPlatforms(loadId);
@@ -311,7 +341,9 @@ async function load({append=false,batchSize=PAGE_SIZE}={}){
     connection('連線失敗',true);
     if(!append){
       const root=$('#listRoot');
-      if(root)root.innerHTML=`<section class="card empty-state"><h3>貼文系統暫時無法載入</h3><p>${esc(error.message||error)}</p><button class="btn primary" data-refresh>重新連線</button></section>`;
+      state.listLoaded=false;
+      renderQuickFilters();
+      if(root){delete root.dataset.renderSignature;root.innerHTML=`<section class="card empty-state"><h3>貼文系統暫時無法載入</h3><p>${esc(error.message||error)}</p><button class="btn primary" data-refresh>重新連線</button></section>`;}
     }else{
       toast(error.message||String(error),true);
     }
@@ -787,10 +819,19 @@ function bind(){
     if(all){loadAll();return;}
     const add=e.target.closest('[data-add-post]');
     if(add){openPostForm();return;}
+    const missing=e.target.closest('[data-filter-missing-media]');
+    if(missing){
+      if(!state.listLoaded)return;
+      state.missingMedia=!state.missingMedia;
+      renderList();
+      return;
+    }
     const metric=e.target.closest('[data-filter-status]');
     if(metric){
       state.status=state.status===metric.dataset.filterStatus?'all':metric.dataset.filterStatus;
       $('#statusFilter').value=state.status;
+      state.filter=$('#searchInput').value;
+      renderQuickFilters();
       load();
       return;
     }
@@ -819,18 +860,24 @@ function bind(){
     if(publish){publishNow(publish.dataset.postPublishNow,publish);}
   });
 
-  const search=debounce(value=>{
+  const search=debounce(()=>{
+    const value=$('#searchInput')?.value||'';
+    if(state.filter===value)return;
     state.filter=value;
     load();
   },340);
-  $('#searchInput')?.addEventListener('input',e=>search(e.target.value));
+  $('#searchInput')?.addEventListener('input',search);
   $('#statusFilter')?.addEventListener('change',e=>{
     state.status=e.target.value;
+    state.filter=$('#searchInput').value;
+    renderQuickFilters();
     load();
   });
   $('#clearFilters')?.addEventListener('click',()=>{
     state.filter='';
     state.status='all';
+    state.missingMedia=false;
+    renderQuickFilters();
     $('#searchInput').value='';
     $('#statusFilter').value='all';
     load();
@@ -839,6 +886,7 @@ function bind(){
 
 async function init(){
   bind();
+  renderQuickFilters();
   renderPlatforms();
   if(window.XJWPublishingReadiness?.run)await window.XJWPublishingReadiness.run({full:false});
   await Promise.allSettled([loadMe(),load()]);
