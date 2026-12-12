@@ -1,6 +1,7 @@
 /* ERP 產品中心唯讀參考。成分來源：官網 b3ff2bac476252c08ca924e733a21342d2b940dd 的
  * public-product-master.json、partner-catalog.json (public === true)。
- * 說明快照不是配方、庫存、售價或法規認定主檔。
+ * 官網權威更新後，按 id 比對全部公開項目與子款；逐筆依原順序更新成分，再執行本專用測試。
+ * 不從網頁功效文案補資料，ERP 說明快照不是配方、庫存、售價或法規認定主檔。
  */
 (() => {
   const products = [
@@ -78,11 +79,12 @@
   window.XJWIngredientGuide = Object.freeze({
     render(query,esc){
       const term=String(query||'').toLocaleLowerCase('zh-TW').trim();
-      const visible=products.filter(row=>!term||JSON.stringify(row).toLocaleLowerCase('zh-TW').includes(term));
-      return visible.length ? visible.map(([id,name,parts,variants])=>`<details data-ingredient-product="${esc(id)}" style="margin:8px 0"><summary><strong>${esc(name)}</strong>${selected.has(id)?'｜仙加味精選':''}</summary>${treasures.has(id)?'<p>向生技公司採購的成品，非仙加味自製，與純龜鹿膠分開。沿用既存標示紀錄，現貨以實物背標及規格書為準。</p>':''}${parts.length?list(parts,esc):''}${variants.map(([variantId,variantName,ingredients])=>`<section data-ingredient-variant="${esc(variantId)}"><h4>${esc(variantName)}</h4>${list(ingredients,esc)}</section>`).join('')}</details>`).join('') : '<p>找不到符合的商品或成分。</p>';
+      const matches=(value)=>JSON.stringify(value).toLocaleLowerCase('zh-TW').includes(term);
+      const visible=products.filter(row=>!term||matches(row));
+      return visible.length ? visible.map(([id,name,parts,variants])=>`<details data-ingredient-product="${esc(id)}"${term?' open':''} style="margin:8px 0"><summary><strong>${esc(name)}</strong>${selected.has(id)?'｜仙加味精選':''}</summary>${treasures.has(id)?'<p>向生技公司採購的成品，非仙加味自製，與純龜鹿膠分開。沿用既存標示紀錄，現貨以實物背標及規格書為準。</p>':''}${parts.length?list(parts,esc):''}${variants.filter(variant=>!term||matches([id,name])||matches(variant)).map(([variantId,variantName,ingredients])=>`<section data-ingredient-variant="${esc(variantId)}"><h4>${esc(variantName)}</h4>${list(ingredients,esc)}</section>`).join('')}</details>`).join('') : '<p>找不到符合的商品或成分。</p>';
     },
     panel(){
-      return '<details class="card" style="padding:16px;margin:0 0 16px" data-ingredient-guide><summary><strong>成分用途查詢｜客服與文案參考</strong></summary><p>只說明配方、風味與質地，不當成人體效果。成分以當批完整原廠標籤為準；不外推含量、保健效果或食品／藥品認定。</p><p>仙加味目前不自製龜鹿膠塊類；二珍寶、四珍寶為生技公司成品。不影響歷史資料、現貨或購買設定。</p><div class="xjw-toolbar"><label for="ingredientGuideFilter">查商品或成分</label><input id="ingredientGuideFilter" type="search" placeholder="例如：葡萄糖胺、二珍寶、明膠"></div><div id="ingredientGuideList"></div></details>';
+      return '<details class="card" style="padding:16px;margin:0 0 16px" data-ingredient-guide><summary><strong>成分用途查詢｜客服與文案參考</strong></summary><p>整理成分在食品中的一般角色，不代表製造商的配方設計或人體效果。成分以當批完整原廠標籤為準；不外推含量、保健效果或食品／藥品認定。</p><p>仙加味目前不自製龜鹿膠塊類；二珍寶、四珍寶為生技公司成品。不影響歷史資料、現貨或購買設定。</p><div class="xjw-toolbar"><label for="ingredientGuideFilter">查商品或成分</label><input id="ingredientGuideFilter" type="search" placeholder="例如：葡萄糖胺、二珍寶、明膠"></div><div id="ingredientGuideList"></div></details>';
     }
   });
 })();

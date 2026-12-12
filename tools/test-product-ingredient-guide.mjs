@@ -35,7 +35,7 @@ test('actual ERP products entrypoint renders and searches the read-only referenc
   });
   vm.runInContext(guideSource,ctx);
   await vm.runInContext(app,ctx);
-  assert.match(node('#app').innerHTML,/成分用途查詢/);
+  assert.match(node('#listRoot').innerHTML,/成分用途查詢/);
   const list=node('#ingredientGuideList');
   assert.equal((list.innerHTML.match(/data-ingredient-product=/g)||[]).length,11);
   assert.equal((list.innerHTML.match(/data-ingredient-variant=/g)||[]).length,6);
@@ -49,6 +49,9 @@ test('actual ERP products entrypoint renders and searches the read-only referenc
   assert.doesNotMatch(list.innerHTML,/龜鹿活力飲/);
   input.value='葡萄糖胺'; input.handlers.input();
   assert.equal((list.innerHTML.match(/data-ingredient-product=/g)||[]).length,3);
+  input.value='玫瑰果茶'; input.handlers.input();
+  assert.equal((list.innerHTML.match(/data-ingredient-variant=/g)||[]).length,1);
+  assert.match(list.innerHTML,/data-ingredient-product="danshen-tea-collection" open/);
   input.value='<img onerror=alert(1)>'; input.handlers.input();
   assert.equal(list.innerHTML,'<p>找不到符合的商品或成分。</p>');
   assert.deepEqual(requests,[['/api/modules/products','GET'],['/api/me','GET']]);
