@@ -144,6 +144,13 @@
     "activationPolicy": "僅供命名核對；未完成銷售資料、正式圖、審核與通路驗證不得自動開啟 LINE 下單或對客發送。",
     "selfProducedNamesUnaffected": true
   },
+  "ingredientEducationPolicy": {
+    "lastOwnerReview": "2026-12-13",
+    "internalGuide": "erp.html#products",
+    "rule": "客人問成分用途，先核對同款實物標籤，只說原料、配方、風味、質地或製程角色，不轉成保健或醫療宣稱。不依成分名猜測食品／藥品分類與含量。",
+    "unverifiedDetails": "葡萄糖胺的鹽型與含量、鯊魚軟骨素的原料規格與含量，應由當批原廠規格書確認；不把軟骨粉與硫酸軟骨素混寫。",
+    "scope": "保持純龜鹿膠與原廠二珍寶／四珍寶為獨立品項；生技公司成品非仙加味自製。保留歷史資料、公開狀態與交易設定。"
+  },
   "currentSupplyPolicy": {
     "effectiveDate": "2026-11-28",
     "primaryPromotionProductId": "guilu-gao",

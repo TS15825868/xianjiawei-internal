@@ -209,6 +209,14 @@ async function modulePage(module){
     return;
   }
   $('#app').innerHTML=`<div class="page-head"><div><h1>${esc(TITLES[module]||module)}</h1><p>${module==='calendar'?'固定時段為週二 19:30 與週六 09:30；立即發布不受固定時段限制。':module==='posts'?'系統會先做基本圖文一致性檢查，審核前仍需人工確認圖片。':'所有正式資料保存在 Cloudflare D1。'}</p></div></div>${toolbar(module)}<div id="listRoot">${module==='posts'||module==='calendar'?postRows(items,module==='calendar'):genericRows(items,module)}</div>`;
+  if(module==='products'&&window.XJWIngredientGuide){
+    const guide=window.XJWIngredientGuide;
+    $('#listRoot').insertAdjacentHTML('beforebegin',guide.panel());
+    const output=$('#ingredientGuideList'), input=$('#ingredientGuideFilter');
+    const refresh=()=>{output.innerHTML=guide.render(input.value,esc);};
+    input.addEventListener('input',refresh);
+    refresh();
+  }
   if(module==='customers')$('#app').insertAdjacentHTML('beforeend',customerGrowthPanel(items,true));
   bindFilters(module);
 }
