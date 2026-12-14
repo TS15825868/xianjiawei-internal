@@ -36,6 +36,9 @@ test('actual ERP products entrypoint renders and searches the read-only referenc
   vm.runInContext(guideSource,ctx);
   await vm.runInContext(app,ctx);
   assert.match(node('#listRoot').innerHTML,/成分用途查詢/);
+  for(const path of ['ingredients.html#ingredient-role-guide','hanfang-baike.html#complete-ingredient-index']){
+    assert.ok(node('#listRoot').innerHTML.includes('href="https://ts15825868.github.io/xianjiawei/'+path+'"'));
+  }
   const list=node('#ingredientGuideList');
   assert.equal((list.innerHTML.match(/data-ingredient-product=/g)||[]).length,11);
   assert.equal((list.innerHTML.match(/data-ingredient-variant=/g)||[]).length,6);
