@@ -267,3 +267,22 @@ test('quota pause is per database binding, not global for unrelated accounts',as
  const response=await aiOperationsReadiness(request,{DB},{authenticate:owner});
  assert.equal(response.status,200);
 });
+
+test('nonzero Meta receipt counts cannot activate or prove platform replies',async()=>{
+ const DB=fakeDB([],[],[{platform:'facebook',total:1},{platform:'instagram',total:1},{platform:'threads',total:1}]);
+ const response=await aiOperationsReadiness(request,{DB},{authenticate:owner});
+ const data=await response.json();
+ assert.equal(response.status,200);
+ assert.deepEqual(data.socialReplyReadiness,{
+  facebookMessenger:'official_account_permission_and_delivery_unverified',
+  facebookComments:'official_account_permission_and_delivery_unverified',
+  instagramDirect:'official_account_permission_and_delivery_unverified',
+  instagramComments:'official_account_permission_and_delivery_unverified',
+  threadsReplies:'official_read_manage_and_delivery_unverified',autoReplyEnabled:false
+ });
+ assert.equal(data.data.metaReceiptInbox.total,3);
+ assert.equal(data.data.metaReceiptInbox.canReply,false);
+ assert.equal(data.customerSend,false);
+ assert.equal(data.writes,0);
+ assert.equal(data.modelCalls,0);
+});
