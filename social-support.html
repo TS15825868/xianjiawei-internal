@@ -48,6 +48,22 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <div id="result" class="result" aria-live="polite">請選擇產品及問題類型，再按「取得正式資料草稿」。</div>
 <p class="caption">不儲存顧客個資、不執行自動發送。資訊來源為仙加味官網最新公開產品母資料，錯誤或未確認問題請轉官方 LINE 人工處理。</p>
 </section>
+<section class="panel" aria-labelledby="reply-shortcuts-heading">
+<h2 id="reply-shortcuts-heading">社群客服快選</h2>
+<p>給 Facebook、Instagram、Threads 的人工回覆短稿。選管道和情境即可預覽，手動複製，不會替你發送。</p>
+<div class="field"><label for="reply-channel">平台與管道</label><select id="reply-channel">
+<option value="facebookComment">Facebook 公開留言</option><option value="facebookDirect">Messenger 私訊</option>
+<option value="instagramComment">Instagram 公開留言</option><option value="instagramDirect">Instagram 私訊</option>
+<option value="threadsReply">Threads 公開回覆</option>
+</select></div>
+<div class="field"><label for="reply-intent">回覆情境</label><select id="reply-intent">
+<option value="product">查看商品與成分</option><option value="purchase">詢價或訂購</option><option value="partner">商家合作</option>
+<option value="refund">退換貨、客訴或個資</option><option value="health">健康、用藥或效果</option><option value="unknown">其他／不確定</option>
+</select></div>
+<div id="reply-draft" class="result" aria-live="polite"></div>
+<div class="actions"><button id="reply-copy" type="button" class="secondary" disabled>複製回覆短稿</button></div>
+<p id="reply-note" role="status" class="caption"></p>
+</section>
 <section class="panel" aria-labelledby="ai-ops-heading">
 <h2 id="ai-ops-heading">AI 營運狀態</h2>
 <p>查詢目前 ERP／貼文中心的貼文狀態，以及 AI 草稿是否具備啟用條件。這項檢查不呼叫 AI 模型、不讀取客戶內容、不發送任何訊息。</p>
@@ -210,6 +226,53 @@ async function loadLineHandoffs(){
  }finally{handoffLoad.disabled=false}
 }
 handoffLoad.addEventListener('click',loadLineHandoffs);
+</script>
+<script id="social-reply-shortcuts-script">
+(() => {
+'use strict';
+const publicChannels = new Set(['facebookComment','instagramComment','threadsReply']);
+const privateChannels = new Set(['facebookDirect','instagramDirect']);
+const route = 'https://lin.ee/sHZW7NkR';
+function buildSocialReply(channel, intent) {
+ const isPublic = publicChannels.has(channel);
+ const isPrivate = privateChannels.has(channel);
+ if (!isPublic && !isPrivate) return {text:'',note:'管道未知，請交人工客服處理。'};
+ const routeText = (isPublic ? '請用仙加味官方 LINE 私訊' : '可用仙加味官方 LINE 聯絡我們') + '：' + route;
+ switch (intent) {
+  case 'product':
+   return {text:'你好，商品成分與包裝規格可在仙加味官網查詢。' + routeText + '，告訴我們你想了解的商品名稱。', note:'複製前確認問題與商品，不加療效或未查證成分。'};
+  case 'purchase':
+   return {text:'你好，想詢價或訂購的話，' + routeText + '。告訴我們商品名稱和想要的數量，我們再為你確認。', note:'不公開售價，也不在這裡確認庫存、運費或訂單。'};
+  case 'partner':
+   return {text:'你好，謝謝你的合作詢問。' + routeText + '，我們會依合作需求安排後續聯繫。', note:'不替品牌承諾合作條件或報價。'};
+  case 'refund':
+   return {text:'',note:'交人工客服處理退換貨、客訴、訂單或個資；請勿在公開留言索取資料。'};
+  case 'health':
+   return {text:'',note:'交人工客服，不推測療效、用量或與藥品併用；必要時由專業人員答覆。'};
+  default:
+   return {text:'',note:'情境未確認，請人工查核，不產生可複製短稿。'};
+ }
+}
+const channel = document.getElementById('reply-channel');
+const intent = document.getElementById('reply-intent');
+const draft = document.getElementById('reply-draft');
+const copy = document.getElementById('reply-copy');
+const note = document.getElementById('reply-note');
+function render() {
+ const result = buildSocialReply(channel.value,intent.value);
+ draft.textContent = result.text || '這個情境不自動產生回覆。';
+ note.textContent = result.note;
+ copy.disabled = !result.text;
+}
+for (const field of [channel,intent]) field.addEventListener('change',render);
+copy.addEventListener('click',async () => {
+ const result = buildSocialReply(channel.value,intent.value);
+ if (!result.text) return;
+ try { await navigator.clipboard.writeText(result.text); note.textContent = '已複製，尚未發送。'; }
+ catch { note.textContent = '未能自動複製，可手動選取上面的短稿。'; }
+});
+render();
+})();
 </script>
 </body>
 </html>
