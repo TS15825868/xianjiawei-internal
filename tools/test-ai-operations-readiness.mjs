@@ -292,6 +292,7 @@ test('social channel helper copies only curated safe replies and never calls a n
  const html=readFileSync(new URL('../social-support.html',import.meta.url),'utf8');
  const body=html.match(/<script id="social-reply-shortcuts-script">([\s\S]*?)<\/script>/)?.[1];
  assert.ok(body);
+ for(const i of ['pasteUsage','blockUsage','potUsage'])assert.ok(html.includes(`<option value="${i}">`));
  const ids=['reply-channel','reply-intent','reply-draft','reply-copy','reply-note'];
  const nodes=Object.fromEntries(ids.map(id=>[id,{disabled:false,value:'',textContent:'',handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;}}]));
  const copied=[];let calls=0;
@@ -303,12 +304,24 @@ test('social channel helper copies only curated safe replies and never calls a n
  assert.equal(copied.length,1);
  for(const c of ['facebookComment','facebookDirect','instagramComment','instagramDirect','threadsReply']){
   channel.value=c; channel.handlers.change();
-  for(const i of ['product','purchase','partner']){
+  for(const i of ['product','purchase','partner','pasteUsage','blockUsage','potUsage']){
    intent.value=i; intent.handlers.change();
    assert.equal(copy.disabled,false);
    assert.match(draft.textContent,/https:\/\/lin\.ee\/sHZW7NkR/);
    assert.doesNotMatch(draft.textContent,/改善|治療|電話|訂單編號|地址|NT\$/);
    if(c.endsWith('Direct'))assert.match(draft.textContent,/官方 LINE 聯絡/);
+   else assert.match(draft.textContent,/官方 LINE 私訊/);
+   if(i==='pasteUsage'){
+    assert.match(draft.textContent,/龜鹿膏可直接.*同鍋煮/);
+    assert.match(draft.textContent,/溫熱湯.*化開再拌回去/);
+    assert.match(draft.textContent,/個人習慣/);
+   }
+   if(i==='blockUsage'){
+    assert.match(draft.textContent,/二珍寶和四珍寶膏湯塊選其中一款/);
+    assert.match(draft.textContent,/煮滾撇沫後轉小火/);
+    assert.match(draft.textContent,/不必把一人份乘上人數/);
+   }
+   if(i==='potUsage')assert.match(draft.textContent,/份量少不代表肉的熟成時間要減半/);
   }
   for(const i of ['refund','health','unknown','unrecognized']){
    intent.value=i; intent.handlers.change(); assert.equal(copy.disabled,true);
