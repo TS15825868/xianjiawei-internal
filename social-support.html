@@ -58,6 +58,8 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 </select></div>
 <div class="field"><label for="reply-intent">回覆情境</label><select id="reply-intent">
 <option value="product">查看商品與成分</option><option value="purchase">詢價或訂購</option><option value="partner">商家合作</option>
+<option value="pasteUsage">龜鹿膏怎麼加進湯？</option><option value="blockUsage">二珍寶／四珍寶怎麼燉？</option>
+<option value="potUsage">一人小鍋／全家大鍋怎麼煮？</option>
 <option value="refund">退換貨、客訴或個資</option><option value="health">健康、用藥或效果</option><option value="unknown">其他／不確定</option>
 </select></div>
 <div id="reply-draft" class="result" aria-live="polite"></div>
@@ -245,6 +247,12 @@ function buildSocialReply(channel, intent) {
    return {text:'你好，想詢價或訂購的話，' + routeText + '。告訴我們商品名稱和想要的數量，我們再為你確認。', note:'不公開售價，也不在這裡確認庫存、運費或訂單。'};
   case 'partner':
    return {text:'你好，謝謝你的合作詢問。' + routeText + '，我們會依合作需求安排後續聯繫。', note:'不替品牌承諾合作條件或報價。'};
+  case 'pasteUsage':
+   return {text:'你好，龜鹿膏可直接和雞湯、排骨湯同鍋煮；想留整鍋原味，也可以先盛一碗，用少量溫熱湯把龜鹿膏化開再拌回去。兩種做法依個人習慣選，取用量請看包裝。想確認搭配，' + routeText + '。', note:'適用龜鹿膏；不要當成二珍寶或四珍寶的固定用量。'};
+  case 'blockUsage':
+   return {text:'你好，二珍寶和四珍寶膏湯塊選其中一款即可。雞湯或排骨湯煮滾撇沫後轉小火，依包裝和實際湯量酌加，同鍋燉到化開。先少放，起鍋試味再加鹽；家庭鍋不必把一人份乘上人數。想確認手上是哪一款，' + routeText + '。', note:'二珍寶、四珍寶是不同商品，不混稱純龜鹿膠，不代報固定塊數。'};
+  case 'potUsage':
+   return {text:'你好，一個人用小鍋，全家喝再換大鍋、按食譜調整食材與水量。先把湯煮滾再轉小火；份量少不代表肉的熟成時間要減半。想看排骨湯、雞湯或雞腿湯做法，' + routeText + '。', note:'只提供家常料理建議；小鍋、大鍋的實際備料以正式食譜為準。'};
   case 'refund':
    return {text:'',note:'交人工客服處理退換貨、客訴、訂單或個資；請勿在公開留言索取資料。'};
   case 'health':
