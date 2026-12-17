@@ -122,6 +122,19 @@ jobs:
           else
             echo "::warning::LINE main ref unavailable, release parity remains unverified."
           fi
+      - name: 先標明本輪主流程與備援範圍
+        env:
+          PRIMARY_SELECTED: ${{ (github.event_name == 'schedule' && github.event.schedule == '23 0 * * *') || (github.event_name == 'workflow_dispatch' && inputs.probe_n8n == true) }}
+        run: |
+          set -euo pipefail
+          {
+            echo '### 本輪驗收範圍'
+            if [ "$PRIMARY_SELECTED" = 'true' ]; then
+              echo '本輪另排 n8n 主流程；請以獨立 monitor 工作的結果為準。備援不代表主流程完成。'
+            else
+              echo '本輪只排唯讀備援；未排 n8n 主流程，不可據此判定 n8n 健康。'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Execute independent GET-only public health fallback
         run: |
           set -euo pipefail
