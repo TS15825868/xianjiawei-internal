@@ -171,6 +171,15 @@ export async function aiOperationsReadiness(request,env,{authenticate}={}) {
     mode:'human_supervised_ai',allAutonomous:false,
     data:{d1:'query_succeeded',postStatusCounts:posts,publicationQueue,lineReceiptInbox:lineInbox,lineHandoff:handoff,metaReceiptInbox:metaInbox},
     operations:{decisions,recovery},
+    // Receipt counts do not establish messaging permissions, outbound delivery or permission to reply.
+    socialReplyReadiness:{
+      facebookMessenger:'official_account_permission_and_delivery_unverified',
+      facebookComments:'official_account_permission_and_delivery_unverified',
+      instagramDirect:'official_account_permission_and_delivery_unverified',
+      instagramComments:'official_account_permission_and_delivery_unverified',
+      threadsReplies:'official_read_manage_and_delivery_unverified',
+      autoReplyEnabled:false
+    },
     capabilities:{
       verifiedProductFacts:'staff_only_zero_neuron',
       generativeDraft:configured?'configured_not_live_inference_verified':'disabled_or_free_account_unconfirmed',
