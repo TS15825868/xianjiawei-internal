@@ -22,6 +22,8 @@ on:
       - 'tools/test-post-storage-cas.cjs'
       - 'social-support.html'
       - 'src/ai-operations-readiness.js'
+      - 'src/platform-connection-probe.js'
+      - 'tools/test-platform-connection-probe.mjs'
       - 'tools/test-ai-operations-readiness.mjs'
       - '.github/workflows/verify-human-review-rollback.yml'
   pull_request:
@@ -34,6 +36,8 @@ on:
       - 'tools/validate-publishing-app-contract.mjs'
       - 'social-support.html'
       - 'src/ai-operations-readiness.js'
+      - 'src/platform-connection-probe.js'
+      - 'tools/test-platform-connection-probe.mjs'
       - 'tools/test-ai-operations-readiness.mjs'
       - '.github/workflows/verify-human-review-rollback.yml'
 permissions:
@@ -59,3 +63,6 @@ jobs:
 
       - name: Verify customer reply readiness remains evidence-gated (offline)
         run: node --test tools/test-ai-operations-readiness.mjs
+
+      - name: Verify Google Business account evidence (offline)
+        run: node --test tools/test-platform-connection-probe.mjs
