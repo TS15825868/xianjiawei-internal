@@ -21,6 +21,11 @@ on:
       - 'src/production-entry.js'
       - 'tools/test-post-storage-cas.cjs'
       - '.github/workflows/verify-human-review-rollback.yml'
+  pull_request:
+    paths:
+      - 'publishing.html'
+      - 'tools/validate-publishing-app-contract.mjs'
+      - '.github/workflows/verify-human-review-rollback.yml'
 permissions:
   contents: read
 jobs:
@@ -36,3 +41,5 @@ jobs:
           node --test tools/test-post-copy-review-rollback.cjs
           node tools/test-review-api-boundaries.mjs
           node --test tools/test-post-storage-cas.cjs
+      - name: Verify posting center UI contract (offline)
+        run: node tools/validate-publishing-app-contract.mjs
