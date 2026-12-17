@@ -29,13 +29,25 @@
     .rules-panel{margin:0 0 16px;border:1px solid #ddd5c7;border-radius:14px;background:#fff;overflow:hidden}
     .rules-panel summary{cursor:pointer;padding:13px 15px;font-weight:800;color:#0b1f3b}
     .rules-panel-content{padding:0 15px 15px;color:#445066;line-height:1.7}
-    .post-quick-filters{margin:0 0 10px;padding:12px 14px;border:1px solid #ddd5c7;border-radius:14px;background:#fff;color:#0b1f3b}
-    .post-quick-filters strong{display:block;margin-bottom:8px}
-    .post-quick-filters-row{display:flex;flex-wrap:wrap;gap:8px}
-    .post-quick-filters-row .btn{min-height:44px;white-space:normal}
+    .post-workspace{margin:0 0 16px;padding:clamp(12px,2.6vw,20px);border:1px solid #ddd5c7;border-radius:16px;background:#fffdf8;color:#0b1f3b;box-shadow:0 3px 12px rgba(11,31,59,.06)}
+    .post-workspace-title{margin:0 0 3px;font-size:clamp(18px,3vw,23px);line-height:1.35}
+    .post-workspace-intro{margin:0 0 14px;color:#445066;font-size:14px;line-height:1.55}
+    .post-quick-filters{margin:0;padding:0 0 14px;border:0;border-bottom:1px solid #e7ded0}
+    .post-quick-filters strong{display:block;margin-bottom:7px;font-size:13px}
+    .post-quick-filters-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+    .post-quick-filters-row .btn{min-height:44px;white-space:normal;text-align:center}
     .post-quick-filters-row [aria-pressed="true"]{background:#0b1f3b;border-color:#0b1f3b;color:#fff}
-    .post-quick-filters-row .btn:focus-visible{outline:2px solid #a52f34;outline-offset:2px}
+    .post-workspace :is(.btn,input,select):focus-visible{outline:2px solid #a52f34;outline-offset:2px}
     .post-filter-result{margin:8px 0 0;color:#445066;font-size:13px;line-height:1.5}
+    .post-workspace .publish-toolbar{margin:14px 0 0;grid-template-columns:minmax(0,1fr) minmax(0,185px) auto;align-items:end}
+    .post-workspace .publish-toolbar .btn{grid-column:auto;min-height:44px}
+    .post-filter-field{min-width:0;display:grid;gap:5px;color:#34445c;font-size:13px;font-weight:700}
+    .post-workspace .post-filter-field :is(input,select){box-sizing:border-box;min-width:0;color:#0b1f3b;font-size:16px;font-weight:400}
+    @media(max-width:650px){
+      .post-quick-filters-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .post-workspace .publish-toolbar{grid-template-columns:minmax(0,1fr) auto}
+      .post-filter-search{grid-column:1/-1}
+    }
     .boot-help{display:none;margin:14px 0;padding:14px;border:1px solid #e2aaa6;border-radius:14px;background:#fff3f2;color:#792c27}
     .boot-help.show{display:block}
     .boot-help button{margin-top:8px}
@@ -63,17 +75,25 @@
       <section id="readinessSummary" class="readiness-summary" aria-label="系統健康狀態"><span class="readiness-chip checking"><strong>系統狀態</strong><small>等待核心載入</small></span></section>
       <section id="metrics" class="publish-metrics" aria-label="貼文狀態統計"></section>
       <section id="platformSummary" class="publish-platforms" aria-label="平台授權狀態"></section>
-      <section id="postQuickFilters" class="post-quick-filters" aria-label="貼文快速篩選">
-        <strong>工作快選</strong>
-        <div class="post-quick-filters-row">
-          <button class="btn" type="button" data-filter-status="pending_review" aria-pressed="false">待審（AI品質流程）</button>
-          <button class="btn" type="button" disabled data-filter-missing-media aria-pressed="false" aria-describedby="postFilterResult">缺素材（已載入）</button>
-          <button class="btn" type="button" data-filter-status="scheduled" aria-pressed="false">已排程</button>
-          <button class="btn" type="button" data-filter-status="failed" aria-pressed="false">發布失敗</button>
+      <section class="post-workspace" aria-labelledby="postWorkspaceTitle">
+        <h2 id="postWorkspaceTitle" class="post-workspace-title">搜尋與篩選貼文</h2>
+        <p class="post-workspace-intro">用工作快選查看待處理貼文，或依關鍵字與狀態縮小範圍。</p>
+        <div id="postQuickFilters" class="post-quick-filters" role="group" aria-label="貼文快速篩選">
+          <strong>工作快選</strong>
+          <div class="post-quick-filters-row">
+            <button class="btn" type="button" data-filter-status="pending_review" aria-pressed="false">待審（AI品質流程）</button>
+            <button class="btn" type="button" disabled data-filter-missing-media aria-pressed="false" aria-describedby="postFilterResult">缺素材（已載入）</button>
+            <button class="btn" type="button" data-filter-status="scheduled" aria-pressed="false">已排程</button>
+            <button class="btn" type="button" data-filter-status="failed" aria-pressed="false">發布失敗</button>
+          </div>
+          <p id="postFilterResult" class="post-filter-result" role="status">缺素材只檢查已載入貼文，不查整個資料庫。</p>
         </div>
-        <p id="postFilterResult" class="post-filter-result" role="status">缺素材只檢查已載入貼文，不查整個資料庫。</p>
+        <div class="publish-toolbar">
+          <label class="post-filter-field post-filter-search"><span>搜尋貼文</span><input id="searchInput" aria-label="搜尋貼文" type="search" inputmode="search" placeholder="搜尋標題、文案、產品或平台"></label>
+          <label class="post-filter-field"><span>貼文狀態</span><select id="statusFilter" aria-label="貼文狀態"><option value="all">全部狀態</option><option value="draft">草稿</option><option value="pending_review">AI品質流程</option><option value="ai_pending">AI預審／發布未授權</option><option value="ai_approved">AI 已核准</option><option value="human_approved">人工已核准</option><option value="scheduled">已排程</option><option value="published">已發布</option><option value="manual_required">需人工核對</option><option value="failed">失敗</option></select></label>
+          <button id="clearFilters" class="btn" type="button">清除篩選</button>
+        </div>
       </section>
-      <section class="publish-toolbar" aria-label="貼文篩選"><input id="searchInput" aria-label="搜尋貼文" type="search" inputmode="search" placeholder="搜尋標題、文案、產品或平台"><select id="statusFilter" aria-label="貼文狀態"><option value="all">全部狀態</option><option value="draft">草稿</option><option value="pending_review">AI品質流程</option><option value="ai_pending">AI預審／發布未授權</option><option value="ai_approved">AI 已核准</option><option value="human_approved">人工已核准</option><option value="scheduled">已排程</option><option value="published">已發布</option><option value="manual_required">需人工核對</option><option value="failed">失敗</option></select><button id="clearFilters" class="btn" type="button">清除篩選</button></section>
       <div id="app"><div id="listRoot"><section class="loading-card">正在載入貼文中心…</section></div></div>
       <section id="bootHelp" class="boot-help"><strong>貼文中心尚未完成載入。</strong><div id="bootHelpText">請按「重新連線」。如果出現登入提示，完成 Cloudflare Access 登入後再按「重新連線」；重新連線只更新資料，不會刪除貼文。</div><button class="btn primary" type="button" data-refresh>重新連線</button></section>
     </main>
