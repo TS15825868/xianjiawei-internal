@@ -20,6 +20,9 @@ on:
       - 'src/worker.js'
       - 'src/production-entry.js'
       - 'tools/test-post-storage-cas.cjs'
+      - 'social-support.html'
+      - 'src/ai-operations-readiness.js'
+      - 'tools/test-ai-operations-readiness.mjs'
       - '.github/workflows/verify-human-review-rollback.yml'
   pull_request:
     paths:
@@ -29,6 +32,9 @@ on:
       - 'src/media-upload.js'
       - 'src/mp4-review.js'
       - 'tools/validate-publishing-app-contract.mjs'
+      - 'social-support.html'
+      - 'src/ai-operations-readiness.js'
+      - 'tools/test-ai-operations-readiness.mjs'
       - '.github/workflows/verify-human-review-rollback.yml'
 permissions:
   contents: read
@@ -50,3 +56,6 @@ jobs:
 
       - name: Verify MP4 preview and no-store preflight (offline)
         run: node --test tools/test-publishing-video-preflight.mjs
+
+      - name: Verify customer reply readiness remains evidence-gated (offline)
+        run: node --test tools/test-ai-operations-readiness.mjs
