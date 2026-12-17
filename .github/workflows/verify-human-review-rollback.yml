@@ -24,6 +24,10 @@ on:
   pull_request:
     paths:
       - 'publishing.html'
+      - 'assets/js/publishing-video-preflight.js'
+      - 'tools/test-publishing-video-preflight.mjs'
+      - 'src/media-upload.js'
+      - 'src/mp4-review.js'
       - 'tools/validate-publishing-app-contract.mjs'
       - '.github/workflows/verify-human-review-rollback.yml'
 permissions:
@@ -43,3 +47,6 @@ jobs:
           node --test tools/test-post-storage-cas.cjs
       - name: Verify posting center UI contract (offline)
         run: node tools/validate-publishing-app-contract.mjs
+
+      - name: Verify MP4 preview and no-store preflight (offline)
+        run: node --test tools/test-publishing-video-preflight.mjs
