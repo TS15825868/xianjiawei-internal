@@ -150,9 +150,40 @@ function followupView(items,today){
     const blurb=rows.length?`${rows.length} 筆到期`:'目前沒有已記錄的到期提醒';
     return `<details class="card xjw-followup-group" data-followup-group="${group}" ${rows.length?'open':''}><summary><strong>${title}</strong><small>${blurb}</small></summary>
       <p>${detail}</p>${group==='business'?'<a class="btn" href="/business-inquiries.html">開啟商家洽詢</a>':''}
-      ${rows.length?`<ul>${rows.map(({item,day,action})=>`<li><div><strong>${esc(item.name||'未命名客戶')}</strong><div><time datetime="${esc(day)}">${esc(day)}</time>｜${day<today?'已逾期':'今天'}${item.last_contact_date?'｜上次聯絡 '+esc(item.last_contact_date):''}</div><p>${esc(action)}</p></div><button type="button" class="btn" data-record-edit="${esc(item.id)}" data-module="customers">更新跟進</button></li>`).join('')}</ul>`:''}</details>`;
+      ${rows.length?`<ul>${rows.map(({item,day,action})=>`<li><div><strong>${esc(item.name||'未命名客戶')}</strong><div><time datetime="${esc(day)}">${esc(day)}</time>｜${day<today?'已逾期':'今天'}${item.last_contact_date?'｜上次聯絡 '+esc(item.last_contact_date):''}</div><p>${esc(action)}</p></div><button type="button" class="btn" data-followup-edit="${esc(item.id)}">更新跟進</button></li>`).join('')}</ul>`:''}</details>`;
   }).join('');
 }
+function openFollowupEditor(item){
+  $('#modalRoot').innerHTML=`<div class="xjw-modal"><div class="xjw-modal-bg" data-close-modal></div>
+    <form class="xjw-modal-card" id="followupForm" role="dialog" aria-modal="true" aria-labelledby="followupHeading">
+      <h2 id="followupHeading">更新跟進</h2><p>${esc(item.name||'未命名客戶')}</p>
+      <div class="form-grid">
+        <label class="field"><span>上次聯絡日</span><input type="date" name="last_contact_date" value="${esc(item.last_contact_date||'')}"></label>
+        <label class="field"><span>下次跟進日</span><input type="date" name="next_follow_up_date" value="${esc(item.next_follow_up_date||'')}"></label>
+        <label class="field full"><span>下一步</span><textarea name="next_action" maxlength="500">${esc(item.next_action||'')}</textarea></label>
+      </div><p>只更新這筆跟進，不會發送訊息。</p>
+      <div class="xjw-modal-footer"><button type="button" class="btn" data-close-modal>取消</button><button class="btn primary" type="submit">儲存跟進</button></div>
+    </form></div>`;
+  const form=$('#followupForm');
+  form.querySelector('textarea').focus();
+  form.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeModal();}});
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const body=Object.fromEntries(new FormData(form).entries());
+    const error=XJWCustomerGrowth.validate({...item,...body});
+    if(error){toast(error,true);return;}
+    const button=form.querySelector('[type="submit"]');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      await api('/modules/customers/'+encodeURIComponent(item.id),{method:'PUT',body:JSON.stringify(body)});
+      if(form.isConnected)closeModal();
+      toast('跟進已儲存');
+      if(location.hash==='#followup')await render();
+    }catch(error){button.disabled=false;toast(error.message,true);}
+  });
+}
+
 async function followupPage(){
   state.items=[];
   const heading=`<div class="page-head"><div><h1>今日跟進</h1><p>今天要回誰、哪一筆該接著處理，都從這裡開始。</p></div><a class="btn" href="#customers">客戶管理</a></div>
@@ -372,6 +403,12 @@ function bind(){
     const postStatus=event.target.closest('[data-post-status]'); if(postStatus&&!postStatus.disabled){changeStatus(postStatus.dataset.id,postStatus.dataset.postStatus);return;}
     const schedule=event.target.closest('[data-post-schedule]'); if(schedule){const post=state.items.find((item)=>item.id===schedule.dataset.postSchedule);if(post)openSchedule(post);return;}
     const publish=event.target.closest('[data-post-publish-now]'); if(publish){publishNow(publish.dataset.postPublishNow);return;}
+    const followupEdit=event.target.closest('[data-followup-edit]');
+    if(followupEdit&&state.route==='followup'){
+      const item=state.items.find(entry=>entry.id===followupEdit.dataset.followupEdit);
+      if(item&&XJWCustomerGrowth.canFollowUp(item))openFollowupEditor(item);
+      return;
+    }
     const recordView=event.target.closest('[data-record-view]'); if(recordView){const item=state.items.find((entry)=>entry.id===recordView.dataset.recordView);if(item)openRecordView(item,state.route);return;}
     const recordEdit=event.target.closest('[data-record-edit]'); if(recordEdit){const item=state.items.find((entry)=>entry.id===recordEdit.dataset.recordEdit);if(item)openRecordForm(recordEdit.dataset.module||state.route,item);}
   });
