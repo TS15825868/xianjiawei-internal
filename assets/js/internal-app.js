@@ -1,7 +1,7 @@
 const NAV = [
   ['dashboard','營運總覽','⌂'],['posts','貼文中心','▤'],['calendar','內容排程','◫'],
   ['products','產品中心','◆'],['inventory','庫存中心','▦'],['assets','素材中心','▧'],
-  ['customers','客戶管理','◎'],['visits','拜訪紀錄','◉'],['orders','訂單管理','◇'],
+  ['followup','今日跟進','◉'],['customers','客戶管理','◎'],['visits','拜訪紀錄','◉'],['orders','訂單管理','◇'],
   ['purchases','採購管理','▽'],['suppliers','供應商','△'],['finance','財務管理','$'],
   ['tasks','任務管理','✓'],['templates','範本中心','▣'],['documents','文件中心','▥'],
   ['platforms','平台授權','↗'],['settings','系統設定','⚙']
@@ -110,6 +110,7 @@ async function dashboard(){
   ];
   $('#app').innerHTML=`
     <div class="notice success"><strong>系統已連線。</strong> 正式營運資料存放於 Cloudflare D1；GitHub 只保存程式。</div>
+    <section class="card xjw-followup-entry"><div><h2>今日跟進</h2><p>回覆客人、追蹤試喝，接續商家合作。</p></div><a class="btn primary" href="#followup">打開今日跟進 →</a></section>
     <div class="xjw-toolbar">
       <button class="btn primary" data-quick-action="post">新增貼文</button>
       <button class="btn" data-quick-action="schedule">查看排程</button>
@@ -123,6 +124,87 @@ async function dashboard(){
     catch{if(state.route==='dashboard')$('#app').insertAdjacentHTML('beforeend','<section class="card" style="padding:16px">正式資料來源核對暫無法讀取（不視為零）。</section>');}
   }
   try{const customers=await api('/modules/customers');if(state.route==='dashboard'&&Array.isArray(customers))$('#app').insertAdjacentHTML('beforeend',customerGrowthPanel(customers,false));}catch{if(state.route==='dashboard')$('#app').insertAdjacentHTML('beforeend','<section class="card" style="padding:16px">客戶成效暫無法讀取（不視為零）。</section>');}
+}
+
+const followupGroups = {
+  general: ['一般客戶跟進','查看約好要聯絡的客戶與下一步。'],
+  trial: ['試喝追蹤','只列已到期且已記錄聯絡許可的試喝名單。'],
+  business: ['商家合作','查看已記錄的後續安排，新的詢問可到商家管理查閱。']
+};
+function followupView(items,today){
+  const {due,repurchaseDue}=XJWCustomerGrowth.summarize(items,today);
+  const groups={general:[],trial:[],business:[]};
+  const planned=new Set(due.map(item=>item.id));
+  const rows=[
+    ...due.map(item=>({item,day:item.next_follow_up_date,action:item.next_action||'確認下一步'})),
+    ...repurchaseDue.filter(item=>!planned.has(item.id)).map(item=>({item,day:item.repurchase_due_date,action:'待人工確認回購需求'}))
+  ];
+  rows.sort((a,b)=>a.day.localeCompare(b.day));
+  for(const row of rows){
+    const {item}=row;
+    const group=['B2B','partner'].includes(item.customer_type)?'business':item.lifecycle_stage==='trial'?'trial':'general';
+    groups[group].push(row);
+  }
+  return Object.entries(groups).map(([group,rows])=>{
+    const [title,detail]=followupGroups[group];
+    const blurb=rows.length?`${rows.length} 筆到期`:'目前沒有已記錄的到期提醒';
+    return `<details class="card xjw-followup-group" data-followup-group="${group}" ${rows.length?'open':''}><summary><strong>${title}</strong><small>${blurb}</small></summary>
+      <p>${detail}</p>${group==='business'?'<a class="btn" href="/business-inquiries.html">開啟商家洽詢</a>':''}
+      ${rows.length?`<ul>${rows.map(({item,day,action})=>`<li><div><strong>${esc(item.name||'未命名客戶')}</strong><div><time datetime="${esc(day)}">${esc(day)}</time>｜${day<today?'已逾期':'今天'}${item.last_contact_date?'｜上次聯絡 '+esc(item.last_contact_date):''}</div><p>${esc(action)}</p></div><button type="button" class="btn" data-followup-edit="${esc(item.id)}">更新跟進</button></li>`).join('')}</ul>`:''}</details>`;
+  }).join('');
+}
+function openFollowupEditor(item){
+  $('#modalRoot').innerHTML=`<div class="xjw-modal"><div class="xjw-modal-bg" data-close-modal></div>
+    <form class="xjw-modal-card" id="followupForm" role="dialog" aria-modal="true" aria-labelledby="followupHeading">
+      <h2 id="followupHeading">更新跟進</h2><p>${esc(item.name||'未命名客戶')}</p>
+      <div class="form-grid">
+        <label class="field"><span>上次聯絡日</span><input type="date" name="last_contact_date" value="${esc(item.last_contact_date||'')}"></label>
+        <label class="field"><span>下次跟進日</span><input type="date" name="next_follow_up_date" value="${esc(item.next_follow_up_date||'')}"></label>
+        <label class="field full"><span>下一步</span><textarea name="next_action" maxlength="500">${esc(item.next_action||'')}</textarea></label>
+      </div><p>只更新這筆跟進，不會發送訊息。</p>
+      <div class="xjw-modal-footer"><button type="button" class="btn" data-close-modal>取消</button><button class="btn primary" type="submit">儲存跟進</button></div>
+    </form></div>`;
+  const form=$('#followupForm');
+  form.querySelector('textarea').focus();
+  form.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeModal();}});
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const body=Object.fromEntries(new FormData(form).entries());
+    const error=XJWCustomerGrowth.validate({...item,...body});
+    if(error){toast(error,true);return;}
+    const button=form.querySelector('[type="submit"]');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      await api('/modules/customers/'+encodeURIComponent(item.id),{method:'PUT',body:JSON.stringify(body)});
+      if(form.isConnected)closeModal();
+      toast('跟進已儲存');
+      if(location.hash==='#followup')await render();
+    }catch(error){button.disabled=false;toast(error.message,true);}
+  });
+}
+
+async function followupPage(){
+  state.items=[];
+  const heading=`<div class="page-head"><div><h1>今日跟進</h1><p>今天要回誰、哪一筆該接著處理，都從這裡開始。</p></div><a class="btn" href="#customers">客戶管理</a></div>
+    <section class="card xjw-followup-entry"><div><h2>待回覆入口</h2><p>待回覆狀態以各客服頁為準。</p></div><div class="xjw-followup-links"><a class="btn" href="/line-support.html">LINE 未解答</a><a class="btn" href="/social-support.html">社群客服</a></div></section>
+    <p class="xjw-followup-note">依台北日期顯示已到期與逾期項目。沒有聯絡許可的名單不列入主動跟進，不會自動傳訊。</p>`;
+  const app=$('#app');
+  app.innerHTML=heading+'<div class="loading-card" id="followupList">跟進資料載入中…</div>';
+  const output=$('#followupList');
+  try{
+    const records=await api('/modules/customers');
+    if(location.hash!=='#followup'||!output.isConnected)return;
+    const items=Array.isArray(records)?records:records?.items||records?.results||records?.records;
+    if(!Array.isArray(items))throw new Error('資料格式不符');
+    state.items=items.filter(item=>item&&typeof item.id==='string'&&item.id);
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    output.className='xjw-followup-list';
+    output.innerHTML=followupView(state.items,today);
+  }catch{
+    if(location.hash!=='#followup'||!output.isConnected)return;
+    output.textContent='客戶跟進暫時無法讀取，不代表沒有待辦。可重新整理，或先使用上方客服入口。';
+  }
 }
 
 function acquisitionReadinessPanel(proof){
@@ -294,7 +376,7 @@ function openRecordView(item,module){
   $('#modalRoot').innerHTML=`<div class="xjw-modal"><div class="xjw-modal-bg" data-close-modal></div><div class="xjw-modal-card"><h2>${esc(item.name||item.title||item.id)}</h2><dl class="xjw-kv">${Object.entries(item).filter(([key])=>!['createdAt','updatedAt'].includes(key)).map(([key,value])=>`<dt>${esc(fieldLabel(key))}</dt><dd>${esc(typeof value==='object'?JSON.stringify(value):value)}</dd>`).join('')}</dl><div class="xjw-modal-footer"><button class="btn orange" data-record-edit="${esc(item.id)}" data-module="${esc(module)}">編輯</button><button class="btn" data-close-modal>關閉</button></div></div></div>`;
 }
 function openQuickMenu(){
-  $('#modalRoot').innerHTML=`<div class="xjw-modal"><div class="xjw-modal-bg" data-close-modal></div><div class="xjw-modal-card"><h2>快速選單</h2><div class="xjw-quick-grid"><button data-quick-action="post"><span>＋</span>新增貼文</button><a href="#posts" data-close-modal><span>✓</span>待審貼文</a><a href="#calendar" data-close-modal><span>◫</span>內容排程</a><button data-quick-action="product"><span>◆</span>新增產品</button><button data-quick-action="inventory"><span>▦</span>庫存異動</button><button data-quick-action="asset"><span>▧</span>新增素材</button><a href="#orders" data-close-modal><span>◇</span>訂單</a><a href="#purchases" data-close-modal><span>▽</span>採購</a><a href="#platforms" data-close-modal><span>↗</span>平台授權</a></div><div class="xjw-modal-footer"><button class="btn" data-close-modal>關閉</button></div></div></div>`;
+  $('#modalRoot').innerHTML=`<div class="xjw-modal"><div class="xjw-modal-bg" data-close-modal></div><div class="xjw-modal-card"><h2>快速選單</h2><div class="xjw-quick-grid"><a href="#followup"><span>◉</span>今日跟進</a><button data-quick-action="post"><span>＋</span>新增貼文</button><a href="#posts" data-close-modal><span>✓</span>待審貼文</a><a href="#calendar" data-close-modal><span>◫</span>內容排程</a><button data-quick-action="product"><span>◆</span>新增產品</button><button data-quick-action="inventory"><span>▦</span>庫存異動</button><button data-quick-action="asset"><span>▧</span>新增素材</button><a href="#orders" data-close-modal><span>◇</span>訂單</a><a href="#purchases" data-close-modal><span>▽</span>採購</a><a href="#platforms" data-close-modal><span>↗</span>平台授權</a></div><div class="xjw-modal-footer"><button class="btn" data-close-modal>關閉</button></div></div></div>`;
 }
 function quickAction(type){
   if(type==='post') return openPostForm(); if(type==='schedule'){location.hash='calendar';closeModal();return;} if(type==='product') return openRecordForm('products'); if(type==='inventory') return openRecordForm('inventory'); if(type==='asset') return openRecordForm('assets');
@@ -302,7 +384,7 @@ function quickAction(type){
 
 async function render(){
   state.route=(location.hash||'#dashboard').slice(1); if(!TITLES[state.route]) state.route='dashboard'; state.filter=''; state.status='all'; nav(); loading();
-  try{if(state.route==='dashboard') await dashboard(); else await modulePage(state.route); setConnection('D1 雲端已連線');}
+  try{if(state.route==='dashboard') await dashboard(); else if(state.route==='followup') await followupPage(); else await modulePage(state.route); setConnection('D1 雲端已連線');}
   catch(error){setConnection('連線失敗',true); errorView(error);}
 }
 function bind(){
@@ -321,6 +403,12 @@ function bind(){
     const postStatus=event.target.closest('[data-post-status]'); if(postStatus&&!postStatus.disabled){changeStatus(postStatus.dataset.id,postStatus.dataset.postStatus);return;}
     const schedule=event.target.closest('[data-post-schedule]'); if(schedule){const post=state.items.find((item)=>item.id===schedule.dataset.postSchedule);if(post)openSchedule(post);return;}
     const publish=event.target.closest('[data-post-publish-now]'); if(publish){publishNow(publish.dataset.postPublishNow);return;}
+    const followupEdit=event.target.closest('[data-followup-edit]');
+    if(followupEdit&&state.route==='followup'){
+      const item=state.items.find(entry=>entry.id===followupEdit.dataset.followupEdit);
+      if(item&&XJWCustomerGrowth.canFollowUp(item))openFollowupEditor(item);
+      return;
+    }
     const recordView=event.target.closest('[data-record-view]'); if(recordView){const item=state.items.find((entry)=>entry.id===recordView.dataset.recordView);if(item)openRecordView(item,state.route);return;}
     const recordEdit=event.target.closest('[data-record-edit]'); if(recordEdit){const item=state.items.find((entry)=>entry.id===recordEdit.dataset.recordEdit);if(item)openRecordForm(recordEdit.dataset.module||state.route,item);}
   });
