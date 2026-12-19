@@ -28,3 +28,23 @@ test('uses only eligible Taipei-day followups and escapes customer-entered text'
   assert.equal(html.match(/回購客戶/g).length,1);
   assert.match(html,/href="\/business-inquiries.html"/);
 });
+
+test('ERP separates a failed follow-up read from an empty one and preserves shortcuts',async()=>{
+  const output={isConnected:true,textContent:'',innerHTML:'',className:''};
+  const app={innerHTML:''};
+  const header={textContent:'',style:{}};
+  window.document={querySelector:selector=>({'#app':app,'#followupList':output,'#connectionState':header})[selector]};
+  window.location={hash:'#followup'};
+  runInContext("nav=()=>{}; loading=()=>{}; api=async ()=>{throw new Error('HTTP 503')};",ctx);
+  await window.render();
+  assert.equal(header.textContent,'跟進資料讀取失敗');
+  assert.match(output.textContent,/不代表沒有待辦/);
+  assert.match(app.innerHTML,/line-support.html/);
+  assert.match(app.innerHTML,/social-support.html/);
+
+  runInContext('api=async ()=>[];',ctx);
+  await window.render();
+  assert.equal(header.textContent,'D1 雲端已連線');
+  assert.match(output.innerHTML,/目前沒有已記錄的到期提醒/);
+  assert.equal(header.style.color,'');
+});
