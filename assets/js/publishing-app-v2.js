@@ -592,6 +592,26 @@ function selectedPlatforms(form){
   return $$('[name="platforms"]:checked',form).map(i=>i.value);
 }
 
+async function openExistingPostForm(id,button){
+  if(button.disabled)return;
+  if(state.maintenanceReadonly){toast('系統整理期間為唯讀模式；新增與修改暫時鎖定。',true);return;}
+  const done=setButtonBusy(button,'讀取編輯資料…');
+  try{
+    // The list projection intentionally omits the ordered original media.
+    // Do not open a potentially destructive single-image form on read failure.
+    const latest=await api(`/posts/${encodeURIComponent(id)}`,{timeout:12000});
+    if(!latest||latest.id!==id||!Array.isArray(latest.media_set)||!latest.updated_at)
+      throw Error('未取得完整貼文版本，未開啟編輯。請重新載入後再試。');
+    if(latest.published_at||['published','archived','manual_required','scheduled'].includes(latest.status))
+      throw Error('已排程、發布、封存或人工接手的貼文不可編輯。');
+    openPostForm(latest);
+  }catch(error){
+    toast(error.message||String(error),true);
+  }finally{
+    done();
+  }
+}
+
 function openPostForm(post=null){
   if(state.maintenanceReadonly){toast('系統整理期間為唯讀模式；新增與修改暫時鎖定。',true);return;}
   const edit=!!post;
@@ -844,8 +864,7 @@ function bind(){
     }
     const edit=e.target.closest('[data-post-edit]');
     if(edit){
-      const post=state.items.find(p=>p.id===edit.dataset.postEdit);
-      if(post)openPostForm(post);
+      if(edit.dataset.postEdit)openExistingPostForm(edit.dataset.postEdit,edit);
       return;
     }
     const status=e.target.closest('[data-post-status]');
