@@ -67,7 +67,7 @@ jobs:
             "e.target.closest('[data-add-post]')","openPostForm()",
             "e.target.closest('[data-filter-status]')","metric.dataset.filterStatus",
             "e.target.closest('[data-post-view],[data-post-deliveries]')","openPostView(post,view)",
-            "e.target.closest('[data-post-edit]')","openPostForm(post)",
+            "e.target.closest('[data-post-edit]')","openExistingPostForm(edit.dataset.postEdit,edit)","!Array.isArray(latest.media_set)","openPostForm(latest)",
             "e.target.closest('[data-post-status]')","changeStatus(status.dataset.id,status.dataset.postStatus,status)",
             "e.target.closest('[data-post-schedule]')","openSchedule(post)",
             "e.target.closest('[data-post-publish-now]')","publishNow(publish.dataset.postPublishNow,publish)",
