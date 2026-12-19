@@ -186,6 +186,7 @@ function openFollowupEditor(item){
 
 async function followupPage(){
   state.items=[];
+  setConnection('跟進資料讀取中…');
   const heading=`<div class="page-head"><div><h1>今日跟進</h1><p>今天要回誰、哪一筆該接著處理，都從這裡開始。</p></div><a class="btn" href="#customers">客戶管理</a></div>
     <section class="card xjw-followup-entry"><div><h2>待回覆入口</h2><p>待回覆狀態以各客服頁為準。</p></div><div class="xjw-followup-links"><a class="btn" href="/line-support.html">LINE 未解答</a><a class="btn" href="/social-support.html">社群客服</a></div></section>
     <p class="xjw-followup-note">依台北日期顯示已到期與逾期項目。沒有聯絡許可的名單不列入主動跟進，不會自動傳訊。</p>`;
@@ -201,8 +202,10 @@ async function followupPage(){
     const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     output.className='xjw-followup-list';
     output.innerHTML=followupView(state.items,today);
+    setConnection('D1 雲端已連線');
   }catch{
     if(location.hash!=='#followup'||!output.isConnected)return;
+    setConnection('跟進資料讀取失敗',true);
     output.textContent='客戶跟進暫時無法讀取，不代表沒有待辦。可重新整理，或先使用上方客服入口。';
   }
 }
@@ -384,7 +387,7 @@ function quickAction(type){
 
 async function render(){
   state.route=(location.hash||'#dashboard').slice(1); if(!TITLES[state.route]) state.route='dashboard'; state.filter=''; state.status='all'; nav(); loading();
-  try{if(state.route==='dashboard') await dashboard(); else if(state.route==='followup') await followupPage(); else await modulePage(state.route); setConnection('D1 雲端已連線');}
+  try{if(state.route==='dashboard') await dashboard(); else if(state.route==='followup'){await followupPage();return;} else await modulePage(state.route); setConnection('D1 雲端已連線');}
   catch(error){setConnection('連線失敗',true); errorView(error);}
 }
 function bind(){
