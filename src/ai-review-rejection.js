@@ -16,7 +16,7 @@ export async function recordAiRejection(env,row,e,profile,{fingerprint,ensureAiS
  if(external&&!['pending_review','draft'].includes(clean(external.state)))throw Error('外部排程或狀態不明，禁止寫入reject');
  const delivery=await env.DB.prepare("SELECT platform,status FROM social_publish_deliveries WHERE post_id=? AND (COALESCE(attempt_count,0)>0 OR last_attempt_at IS NOT NULL OR published_at IS NOT NULL OR TRIM(COALESCE(remote_id,''))<>'' OR status IN ('sending','retry','published','manual_required','permanent_failed')) LIMIT 1").bind(row.id).first();
  if(delivery)throw Error('已有發送嘗試或平台回執，須先核對，不寫入reject');
- if(await imageHash(row.image_url)!==e.image_sha256)throw Error('成圖內容與reject審核雜湊不一致');
+ if(await imageHash(row.image_url,env)!==e.image_sha256)throw Error('成圖內容與reject審核雜湊不一致');
  await ensureAiSchema(env);
  const serialized=JSON.stringify(e),id='AI-REJECT-'+await digest(serialized);
  const prior=await env.DB.prepare('SELECT id,decision,content_fingerprint,image_url,evidence_json FROM social_post_quality_reviews WHERE id=? LIMIT 1').bind(id).first();

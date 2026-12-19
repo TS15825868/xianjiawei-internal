@@ -317,7 +317,7 @@ async function reviewExistingImage(request,env,ctx,id){
   let perImage=[];
   if(media.length&&decision==='pass'){
     if(!validCarouselVisualProof(media,body.media_visual_review))return json({error:'完整輪播必須逐張確認目前原圖順序、SHA-256及實際看圖證據，不能只覆核首圖'},409);
-    try{for(const item of media)if(await imageHash(item.url)!==item.sha256)return json({error:'輪播原圖SHA-256與目前版本不符'},409)}catch{return json({error:'輪播原圖無法讀回驗證，保留待審'},409)}
+    try{for(const item of media)if(await imageHash(item.url,env)!==item.sha256)return json({error:'輪播原圖SHA-256與目前版本不符'},409)}catch{return json({error:'輪播原圖無法讀回驗證，保留待審'},409)}
     perImage=media.map((item,i)=>({position:i,url:item.url,sha256:item.sha256,checked:true,visual_evidence:clean(body.media_visual_review[i].visual_evidence)}));
   }
   const now=new Date().toISOString(),next=decision==='pass'?'passed':decision==='defer'?'needs_review':'needs_rework';
