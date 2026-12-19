@@ -1,4 +1,6 @@
 import evidence from './ai-quality-evidence.cjs';
+import {serveStoredMedia} from './media-upload.js';
+const INTERNAL_MEDIA_HOST='xianjiawei-internal.tung314069.workers.dev';
 export const AI_POLICY_VERSION='2026-10-27-ai-evidence-channel-bound-v2';
 const AI_CHANNELS=new Set(['facebook','instagram','threads']);
 export function aiApprovedChannels(row){
@@ -16,15 +18,27 @@ export function approvedAiImageSource(url){
   try{
     const u=new URL(url);
     if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
-    // ERP device uploads use immutable UUID media paths. Keep remote fetch, MIME and hash checks.
-    if(u.hostname==='xianjiawei-internal.tung314069.workers.dev')return !u.search&&!u.hash&&/^\/media\/IMG-(?:ORIG-)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(u.pathname);
+    // ERP device uploads use immutable UUID media paths.
+    if(u.hostname===INTERNAL_MEDIA_HOST)return !u.search&&!u.hash&&/^\/media\/IMG-(?:ORIG-)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(u.pathname);
     if(u.hostname==='static.metricool.com')return u.pathname.startsWith('/planner/');
     if(u.hostname==='ts15825868.github.io')return u.pathname.startsWith('/xianjiawei/images/');
     if(u.hostname==='raw.githubusercontent.com')return /^\/TS15825868\/(?:xianjiawei|xianjiawei-internal)\/(?:main|[0-9a-f]{40})\//i.test(u.pathname);
     return false;
   }catch{return false}
 }
-export async function imageHash(url){if(!approvedAiImageSource(url))throw Error('圖片來源不在仙加味正式允許範圍');const u=new URL(url);const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(20000)});if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))throw Error('圖片無法讀取');const b=await r.arrayBuffer();if(b.byteLength>12*1024*1024)throw Error('圖片過大');return[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('')}
+export async function imageHash(url,env){
+  if(!approvedAiImageSource(url))throw Error('圖片來源不在仙加味正式允許範圍');
+  const u=new URL(url);
+  // Verify bytes in this Worker's existing store for its own canonical uploads.
+  // No public routes or access rules change; third-party sources never use D1.
+  const r=u.hostname===INTERNAL_MEDIA_HOST&&env?.DB
+    ?await serveStoredMedia(env,u.pathname.slice('/media/'.length))
+    :await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+  if(!r.ok||!/^image\//.test(r.headers.get('content-type')||''))throw Error('圖片無法讀取');
+  const b=await r.arrayBuffer();
+  if(!b.byteLength||b.byteLength>12*1024*1024)throw Error('圖片大小無效');
+  return[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
 export async function verifyCurrentAiQuality(env,row,fp){
   await ensureAiSchema(env);
   const r=await env.DB.prepare("SELECT * FROM social_post_quality_reviews WHERE post_id=? ORDER BY reviewed_at DESC,created_at DESC,id DESC LIMIT 1").bind(row.id).first();
@@ -43,8 +57,8 @@ export async function verifyCurrentAiQuality(env,row,fp){
   const mediaSet=evidence.reviewedMediaSet(e);
   if(row.media_set_json&&row.media_set_json!=='[]'){const {matchesBoundMediaSet}=await import('./post-media-set.js');if(!matchesBoundMediaSet(row,mediaSet))return{ok:false,reason:'AI審核整組圖片與正式編輯版本不一致'};}
   try{
-    if(await imageHash(row.image_url)!==r.image_sha256)return{ok:false,reason:'正式發布圖片實體已變更，舊AI審核失效'};
-    if(Array.isArray(mediaSet))for(const item of mediaSet.slice(1))if(await imageHash(item.url)!==item.sha256)return{ok:false,reason:'多圖原始內容已變更，須重新審核整組圖片'};
+    if(await imageHash(row.image_url,env)!==r.image_sha256)return{ok:false,reason:'正式發布圖片實體已變更，舊AI審核失效'};
+    if(Array.isArray(mediaSet))for(const item of mediaSet.slice(1))if(await imageHash(item.url,env)!==item.sha256)return{ok:false,reason:'多圖原始內容已變更，須重新審核整組圖片'};
   }catch{return{ok:false,reason:'正式發布圖片無法重新驗證'}}
   if(result.decision!=='AI_APPROVED')return{ok:false,reason:result.reasons.join('；')};
   return{ok:true,reviewer_type:'AI',decision:'AI_APPROVED',reviewed_by:`ai:${r.model}`,reviewed_at:r.reviewed_at,fingerprint:fp,image_sha256:r.image_sha256,review_id:r.id,authorized_by:r.authorized_by,channels,...(mediaSet?{media_set:mediaSet}:{})};
@@ -94,11 +108,11 @@ export async function recordAiReview(env,row,e,profile,checks){
     result.reasons.push(highRisk?'涉及商業／新商品／法規敏感內容':!String(row.image_url||'').trim()?'純文字發布平台尚未完成正式驗證':'天氣時效內容須人工確認');
   }
   if(result.decision==='AI_APPROVED'){
-    if(await imageHash(row.image_url)!==e.image_sha256)throw Error('成圖內容與審核雜湊不一致');
+    if(await imageHash(row.image_url,env)!==e.image_sha256)throw Error('成圖內容與審核雜湊不一致');
     const mediaSet=evidence.reviewedMediaSet(e);
-    if(Array.isArray(mediaSet))for(const item of mediaSet.slice(1))if(await imageHash(item.url)!==item.sha256)throw Error('多圖成圖與審核雜湊不一致');
-    if(await imageHash(e.visual.mascot_reference.url)!==e.visual.mascot_reference.sha256)throw Error('角色原始參考雜湊不一致');
-    for(const asset of e.visual.product_assets||[])if(await imageHash(asset.url)!==asset.sha256)throw Error('正式產品原圖雜湊不一致');
+    if(Array.isArray(mediaSet))for(const item of mediaSet.slice(1))if(await imageHash(item.url,env)!==item.sha256)throw Error('多圖成圖與審核雜湊不一致');
+    if(await imageHash(e.visual.mascot_reference.url,env)!==e.visual.mascot_reference.sha256)throw Error('角色原始參考雜湊不一致');
+    for(const asset of e.visual.product_assets||[])if(await imageHash(asset.url,env)!==asset.sha256)throw Error('正式產品原圖雜湊不一致');
     if(checks.isWeatherPost(row)&&Date.now()-Date.parse(e.reviewed_at)>12*3600000){result.decision='NEEDS_HUMAN_REVIEW';result.reasons.push('天氣需重新查證')}
     if(!Number.isFinite(Date.parse(e.reviewed_at))||Date.parse(e.reviewed_at)>Date.now()+60000||Date.now()-Date.parse(e.reviewed_at)>24*3600000){result.decision='NEEDS_HUMAN_REVIEW';result.reasons.push('AI審核證據已過期或時間不合法')}
   }

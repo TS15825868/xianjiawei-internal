@@ -151,7 +151,7 @@ async function hasCurrentVisualReview(env,row){
       !clean(observation.observation)||!review.image_sha256||observation.sha256!==review.image_sha256||
       !['brand','product','scene_environment','action','mascot_companions','physical_scale']
         .every(key=>evidence.checks?.[key]?.result==='PASS'))return false;
-    return await imageHash(row.image_url)===review.image_sha256;
+    return await imageHash(row.image_url,env)===review.image_sha256;
   }catch{return false;}
 }
 async function auditOne(env,row,rows,history=null,visualLogs=null){
