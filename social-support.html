@@ -24,6 +24,14 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 .result{white-space:pre-wrap;min-height:96px;border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--cream);font-size:17px}
 #status{font-weight:700;min-height:28px;margin:12px 0}#status.error{color:#9e2828}
 .caption{font-size:13px;color:var(--muted)}
+.quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 0}
+.quick-grid a{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:9px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;text-decoration:none}
+.quick-grid a:hover{border-color:var(--gold);background:#fff8ec}
+.quick-grid a strong{font-size:16px}
+.quick-grid a span{font-size:13px;font-weight:500;color:var(--muted)}
+.quick-grid a:focus-visible,h2[tabindex="-1"]:focus-visible{outline:3px solid var(--navy);outline-offset:3px}
+.panel h2{scroll-margin-top:18px}
+@media(max-width:360px){.quick-grid{grid-template-columns:1fr}}
 .handoff-item{border-bottom:1px solid var(--line);padding:12px 0}.handoff-item:last-child{border-bottom:0}
 .handoff-item button{margin-top:8px}.handoff-item p{font-size:14px;margin-bottom:3px;overflow-wrap:anywhere}
 @media(max-width:430px){main{padding-left:12px;padding-right:12px}button{flex:1}nav{gap:10px}}
@@ -34,8 +42,14 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <nav aria-label="內部導航"><span class="mark" aria-hidden="true">仙</span><a href="/">內部首頁</a><a href="/erp.html">ERP</a><a href="/publishing.html">貼文中心</a></nav>
 <header><p class="muted">仙加味 · 免費客服備援</p><h1>正式產品資料回覆草稿</h1><p>當 n8n 或 AI 無法使用時，直接從正式產品母資料取得成分、規格草稿。不用 AI 額度、不需外部客服平台。</p></header>
 <div class="info" role="note"><strong>內部人工確認專用：</strong>不會讀取顧客私訊、不會接收電話或訂單資料、不會傳送留言。請人工確認問題和產品正確後，再自行回覆。</div>
-<section class="panel" aria-label="產生客服草稿">
-<h2>選擇正式產品與問題</h2>
+<nav class="quick-grid" aria-label="客服工作快選">
+<a href="#product-draft-heading"><strong>查商品成分或規格</strong><span>依正式產品資料整理短稿</span></a>
+<a href="#reply-shortcuts-heading"><strong>複製社群回覆</strong><span>依平台和情境挑一則短稿</span></a>
+<a href="#handoff-heading"><strong>查看 LINE 待接手</strong><span>只在點選查詢後讀取紀錄</span></a>
+<a href="#ai-ops-heading"><strong>檢查 AI 營運</strong><span>看待審與串接狀態</span></a>
+</nav>
+<section class="panel" aria-labelledby="product-draft-heading">
+<h2 id="product-draft-heading" tabindex="-1">選擇正式產品與問題</h2>
 <div class="field"><label for="product">正式產品</label><select id="product">
 <option value="guilu-gao">龜鹿膏｜100g／罐</option>
 <option value="guilu-drink-30">龜鹿飲30cc玻璃罐｜30cc／罐</option>
@@ -48,8 +62,26 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <div id="result" class="result" aria-live="polite">請選擇產品及問題類型，再按「取得正式資料草稿」。</div>
 <p class="caption">不儲存顧客個資、不執行自動發送。資訊來源為仙加味官網最新公開產品母資料，錯誤或未確認問題請轉官方 LINE 人工處理。</p>
 </section>
+<section class="panel" aria-labelledby="reply-shortcuts-heading">
+<h2 id="reply-shortcuts-heading" tabindex="-1">社群客服快選</h2>
+<p>給 Facebook、Instagram、Threads 的人工回覆短稿。選管道和情境即可預覽，手動複製，不會替你發送。</p>
+<div class="field"><label for="reply-channel">平台與管道</label><select id="reply-channel">
+<option value="facebookComment">Facebook 公開留言</option><option value="facebookDirect">Messenger 私訊</option>
+<option value="instagramComment">Instagram 公開留言</option><option value="instagramDirect">Instagram 私訊</option>
+<option value="threadsReply">Threads 公開回覆</option>
+</select></div>
+<div class="field"><label for="reply-intent">回覆情境</label><select id="reply-intent">
+<option value="product">查看商品與成分</option><option value="purchase">詢價或訂購</option><option value="partner">商家合作</option>
+<option value="pasteUsage">龜鹿膏怎麼加進湯？</option><option value="blockUsage">二珍寶／四珍寶怎麼燉？</option>
+<option value="potUsage">一人小鍋／全家大鍋怎麼煮？</option>
+<option value="refund">退換貨、客訴或個資</option><option value="health">健康、用藥或效果</option><option value="unknown">其他／不確定</option>
+</select></div>
+<div id="reply-draft" class="result" aria-live="polite"></div>
+<div class="actions"><button id="reply-copy" type="button" class="secondary" disabled>複製回覆短稿</button></div>
+<p id="reply-note" role="status" class="caption"></p>
+</section>
 <section class="panel" aria-labelledby="ai-ops-heading">
-<h2 id="ai-ops-heading">AI 營運狀態</h2>
+<h2 id="ai-ops-heading" tabindex="-1">AI 營運狀態</h2>
 <p>查詢目前 ERP／貼文中心的貼文狀態，以及 AI 草稿是否具備啟用條件。這項檢查不呼叫 AI 模型、不讀取客戶內容、不發送任何訊息。</p>
 <div class="actions"><button id="check-ai-ops" type="button" class="secondary">檢查 AI 營運狀態</button></div>
 <p id="ai-ops-status" role="status" aria-live="polite" class="muted">尚未檢查。需使用仙加味內部帳號登入。</p>
@@ -57,7 +89,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <p class="caption">這是系統設定與 D1 唯讀檢查，不等於 LINE OA、Meta 或 AI 模型已通過端對端驗收。</p>
 </section>
 <section class="panel" aria-labelledby="handoff-heading">
-<h2 id="handoff-heading">LINE 人工接手紀錄</h2>
+<h2 id="handoff-heading" tabindex="-1">LINE 人工接手紀錄</h2>
 <p>僅顯示經 D1 收件的事件編號、類型、時間及人員接手狀態。正式 LINE OA 目前仍由原服務處理；備援未切換前可能沒有任何事件。</p>
 <p class="caption">不在這裡查看顧客私訊、不顯示 LINE 回覆 Token，也不會發送訊息。請在 LINE Official Account Manager 依既有流程人工查核與回覆。</p>
 <div class="actions"><button id="load-line-handoffs" type="button" class="secondary">查看待接手事件</button></div>
@@ -127,7 +159,8 @@ aiOpsButton.addEventListener('click',async()=>{
    data?.data?.metaReceiptInbox?.schema==='available'
     ? 'Meta 備援收件箱：已建立，FB '+(data.data.metaReceiptInbox.platformCounts?.facebook??0)+'、IG '+(data.data.metaReceiptInbox.platformCounts?.instagram??0)+'、Threads '+(data.data.metaReceiptInbox.platformCounts?.threads??0)+'（正式自動收件／回覆仍未放行）'
     : 'Meta 備援收件箱：狀態尚未確認，維持原有安全收件設定',
-   '社群自動回覆：尚未驗證，不可直接啟用',
+   'Facebook Messenger／留言、Instagram 私訊／留言、Threads 回覆：正式發送皆未驗證；收件計數不是可回覆的證據。',
+   '目前在此只做回覆草稿與人工接手，不會代發社群訊息。',
    data?.data?.lineReceiptInbox?.schema==='available'
     ? 'LINE 備援收件箱：已建立，總數 '+(data.data.lineReceiptInbox.total??0)+'、待處理 '+(data.data.lineReceiptInbox.unhandled??0)+(
        data?.data?.lineHandoff?.schema==='available'
@@ -209,6 +242,59 @@ async function loadLineHandoffs(){
  }finally{handoffLoad.disabled=false}
 }
 handoffLoad.addEventListener('click',loadLineHandoffs);
+</script>
+<script id="social-reply-shortcuts-script">
+(() => {
+'use strict';
+const publicChannels = new Set(['facebookComment','instagramComment','threadsReply']);
+const privateChannels = new Set(['facebookDirect','instagramDirect']);
+const route = 'https://lin.ee/sHZW7NkR';
+function buildSocialReply(channel, intent) {
+ const isPublic = publicChannels.has(channel);
+ const isPrivate = privateChannels.has(channel);
+ if (!isPublic && !isPrivate) return {text:'',note:'管道未知，請交人工客服處理。'};
+ const routeText = (isPublic ? '請用仙加味官方 LINE 私訊' : '可用仙加味官方 LINE 聯絡我們') + '：' + route;
+ switch (intent) {
+  case 'product':
+   return {text:'你好，商品成分與包裝規格可在仙加味官網查詢。' + routeText + '，告訴我們你想了解的商品名稱。', note:'複製前確認問題與商品，不加療效或未查證成分。'};
+  case 'purchase':
+   return {text:'你好，想詢價或訂購的話，' + routeText + '。告訴我們商品名稱和想要的數量，我們再為你確認。', note:'不公開售價，也不在這裡確認庫存、運費或訂單。'};
+  case 'partner':
+   return {text:'你好，謝謝你的合作詢問。' + routeText + '，我們會依合作需求安排後續聯繫。', note:'不替品牌承諾合作條件或報價。'};
+  case 'pasteUsage':
+   return {text:'你好，龜鹿膏可直接和雞湯、排骨湯同鍋煮；想留整鍋原味，也可以先盛一碗，用少量溫熱湯把龜鹿膏化開再拌回去。兩種做法依個人習慣選，取用量請看包裝。想確認搭配，' + routeText + '。', note:'適用龜鹿膏；不要當成二珍寶或四珍寶的固定用量。'};
+  case 'blockUsage':
+   return {text:'你好，二珍寶和四珍寶膏湯塊選其中一款即可。雞湯或排骨湯煮滾撇沫後轉小火，依包裝和實際湯量酌加，同鍋燉到化開。先少放，起鍋試味再加鹽；家庭鍋不必把一人份乘上人數。想確認手上是哪一款，' + routeText + '。', note:'二珍寶、四珍寶是不同商品，不混稱純龜鹿膠，不代報固定塊數。'};
+  case 'potUsage':
+   return {text:'你好，一個人用小鍋，全家喝再換大鍋、按食譜調整食材與水量。先把湯煮滾再轉小火；份量少不代表肉的熟成時間要減半。想看排骨湯、雞湯或雞腿湯做法，' + routeText + '。', note:'只提供家常料理建議；小鍋、大鍋的實際備料以正式食譜為準。'};
+  case 'refund':
+   return {text:'',note:'交人工客服處理退換貨、客訴、訂單或個資；請勿在公開留言索取資料。'};
+  case 'health':
+   return {text:'',note:'交人工客服，不推測療效、用量或與藥品併用；必要時由專業人員答覆。'};
+  default:
+   return {text:'',note:'情境未確認，請人工查核，不產生可複製短稿。'};
+ }
+}
+const channel = document.getElementById('reply-channel');
+const intent = document.getElementById('reply-intent');
+const draft = document.getElementById('reply-draft');
+const copy = document.getElementById('reply-copy');
+const note = document.getElementById('reply-note');
+function render() {
+ const result = buildSocialReply(channel.value,intent.value);
+ draft.textContent = result.text || '這個情境不自動產生回覆。';
+ note.textContent = result.note;
+ copy.disabled = !result.text;
+}
+for (const field of [channel,intent]) field.addEventListener('change',render);
+copy.addEventListener('click',async () => {
+ const result = buildSocialReply(channel.value,intent.value);
+ if (!result.text) return;
+ try { await navigator.clipboard.writeText(result.text); note.textContent = '已複製，尚未發送。'; }
+ catch { note.textContent = '未能自動複製，可手動選取上面的短稿。'; }
+});
+render();
+})();
 </script>
 </body>
 </html>

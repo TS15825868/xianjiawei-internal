@@ -8,6 +8,15 @@ const publishingOnly=fs.readFileSync('src/publishing-only-entry.js','utf8');
 const wrangler=fs.readFileSync('wrangler.jsonc','utf8');
 const requiredHtml=['貼文中心系統 App','唯一正式內容系統','data-refresh','data-diagnose','data-add-post','searchInput','statusFilter','clearFilters','listRoot','modalRoot','toastRoot','readinessSummary','publishing-performance.css','publishing-app-v2.js','publishing-review-gate.js','device-image-upload.js','post-regenerate-buttons.js','post-regenerate-policy-v1.js','manual-publish-tools.js','window.__XJW_BOOT_VERSION__=','XJWLoadOptionalScript'];
 for(const token of requiredHtml){if(!html.includes(token))throw new Error(`publishing.html缺少必要功能入口：${token}`)}
+const filterWorkspace=html.match(/<section class="post-workspace" aria-labelledby="postWorkspaceTitle">([\s\S]*?)<\/section>/)?.[1]||'';
+if(!filterWorkspace.includes('<h2 id="postWorkspaceTitle"'))throw new Error('貼文中心的搜尋與篩選區必須保留可見標題');
+for(const [id,label] of [['searchInput','搜尋貼文'],['statusFilter','貼文狀態']]){
+  const control=filterWorkspace.match(new RegExp('<label[^>]*><span>'+label+'</span><(?:input|select)[^>]*id="'+id+'"'))?.[0];
+  if(!control)throw new Error(`貼文篩選欄位缺少可見標籤：${id}`);
+}
+for(const quick of ['data-filter-status="pending_review"','data-filter-missing-media','data-filter-status="scheduled"','data-filter-status="failed"','id="clearFilters"','id="postFilterResult" class="post-filter-result" role="status"']){
+  if(!filterWorkspace.includes(quick))throw new Error(`貼文查找卡片缺少功能：${quick}`);
+}
 if(!/window\.__XJW_BOOT_VERSION__=['"][^'"]+['"]/.test(html))throw new Error('publishing.html 缺少正式 Boot 版本識別');
 if(!/publishing-app-v2\.js\?v=[^"']+/.test(html))throw new Error('publishing.html 的正式主程式缺少快取識別');
 if(!/post-regenerate-policy-v1\.js\?v=[^"']+/.test(html))throw new Error('publishing.html 的重生成流程缺少快取識別');

@@ -267,3 +267,69 @@ test('quota pause is per database binding, not global for unrelated accounts',as
  const response=await aiOperationsReadiness(request,{DB},{authenticate:owner});
  assert.equal(response.status,200);
 });
+
+test('nonzero Meta receipt counts cannot activate or prove platform replies',async()=>{
+ const DB=fakeDB([],[],[{platform:'facebook',total:1},{platform:'instagram',total:1},{platform:'threads',total:1}]);
+ const response=await aiOperationsReadiness(request,{DB},{authenticate:owner});
+ const data=await response.json();
+ assert.equal(response.status,200);
+ assert.deepEqual(data.socialReplyReadiness,{
+  facebookMessenger:'official_account_permission_and_delivery_unverified',
+  facebookComments:'official_account_permission_and_delivery_unverified',
+  instagramDirect:'official_account_permission_and_delivery_unverified',
+  instagramComments:'official_account_permission_and_delivery_unverified',
+  threadsReplies:'official_read_manage_and_delivery_unverified',autoReplyEnabled:false
+ });
+ assert.equal(data.data.metaReceiptInbox.total,3);
+ assert.equal(data.data.metaReceiptInbox.canReply,false);
+ assert.equal(data.customerSend,false);
+ assert.equal(data.writes,0);
+ assert.equal(data.modelCalls,0);
+});
+
+test('social channel helper copies only curated safe replies and never calls a network',async()=>{
+ const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
+ const html=readFileSync(new URL('../social-support.html',import.meta.url),'utf8');
+ const body=html.match(/<script id="social-reply-shortcuts-script">([\s\S]*?)<\/script>/)?.[1];
+ assert.ok(body);
+ for(const i of ['pasteUsage','blockUsage','potUsage'])assert.ok(html.includes(`<option value="${i}">`));
+ const ids=['reply-channel','reply-intent','reply-draft','reply-copy','reply-note'];
+ const nodes=Object.fromEntries(ids.map(id=>[id,{disabled:false,value:'',textContent:'',handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;}}]));
+ const copied=[];let calls=0;
+ const channel=nodes['reply-channel'],intent=nodes['reply-intent'],draft=nodes['reply-draft'],copy=nodes['reply-copy'];
+ channel.value='facebookComment';intent.value='product';
+ runInNewContext(body,{document:{getElementById:id=>nodes[id]},fetch(){calls++;throw Error('network forbidden');},navigator:{clipboard:{writeText:async value=>copied.push(value)}}});
+ assert.match(draft.textContent,/官方 LINE 私訊/);
+ await copy.handlers.click();
+ assert.equal(copied.length,1);
+ for(const c of ['facebookComment','facebookDirect','instagramComment','instagramDirect','threadsReply']){
+  channel.value=c; channel.handlers.change();
+  for(const i of ['product','purchase','partner','pasteUsage','blockUsage','potUsage']){
+   intent.value=i; intent.handlers.change();
+   assert.equal(copy.disabled,false);
+   assert.match(draft.textContent,/https:\/\/lin\.ee\/sHZW7NkR/);
+   assert.doesNotMatch(draft.textContent,/改善|治療|電話|訂單編號|地址|NT\$/);
+   if(c.endsWith('Direct'))assert.match(draft.textContent,/官方 LINE 聯絡/);
+   else assert.match(draft.textContent,/官方 LINE 私訊/);
+   if(i==='pasteUsage'){
+    assert.match(draft.textContent,/龜鹿膏可直接.*同鍋煮/);
+    assert.match(draft.textContent,/溫熱湯.*化開再拌回去/);
+    assert.match(draft.textContent,/個人習慣/);
+   }
+   if(i==='blockUsage'){
+    assert.match(draft.textContent,/二珍寶和四珍寶膏湯塊選其中一款/);
+    assert.match(draft.textContent,/煮滾撇沫後轉小火/);
+    assert.match(draft.textContent,/不必把一人份乘上人數/);
+   }
+   if(i==='potUsage')assert.match(draft.textContent,/份量少不代表肉的熟成時間要減半/);
+  }
+  for(const i of ['refund','health','unknown','unrecognized']){
+   intent.value=i; intent.handlers.change(); assert.equal(copy.disabled,true);
+   await copy.handlers.click();
+  }
+ }
+ channel.value='not-a-channel';intent.value='purchase';intent.handlers.change();
+ assert.equal(copy.disabled,true);
+ await copy.handlers.click();
+ assert.equal(calls,0);assert.equal(copied.length,1);
+});

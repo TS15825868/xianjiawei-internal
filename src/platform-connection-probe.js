@@ -149,17 +149,31 @@ async function probeGoogle(env){
     });
     const tokenData=await tokenResponse.json().catch(()=>({}));
     if(!tokenResponse.ok||!clean(tokenData.access_token))return failed('Google 商家',{webhookConfigured,status:tokenResponse.status,reason:'google_oauth_refresh_failed'});
-    let accountApiReachable=null;
-    let accountApiStatus=0;
+    let accountResponse;
     try{
-      const accountResponse=await fetch('https://mybusinessaccountmanagement.googleapis.com/v1/accounts?pageSize=20',{
+      accountResponse=await fetch('https://mybusinessaccountmanagement.googleapis.com/v1/accounts?pageSize=20',{
         headers:{authorization:`Bearer ${clean(tokenData.access_token)}`},
         signal:t.controller.signal
       });
-      accountApiReachable=accountResponse.ok;
-      accountApiStatus=accountResponse.status;
-    }catch{accountApiReachable=false;}
-    return connected('Google 商家',{webhookConfigured,status:tokenResponse.status,details:{oauthRefreshVerified:true,accountApiReachable,accountApiStatus}});
+    }catch{
+      return {...failed('Google 商家',{webhookConfigured,reason:'google_account_probe_timeout_or_network_error'}),
+        oauthRefreshVerified:true,accountApiReachable:false,accountApiStatus:0,accountIdentityVerified:false};
+    }
+    const accountApiStatus=accountResponse.status;
+    if(!accountResponse.ok){
+      return {...failed('Google 商家',{webhookConfigured,status:accountApiStatus,reason:'google_account_api_unavailable'}),
+        oauthRefreshVerified:true,accountApiReachable:false,accountApiStatus,accountIdentityVerified:false};
+    }
+    const accountData=await accountResponse.json().catch(()=>null);
+    const expectedAccount=clean(env.GOOGLE_BUSINESS_ACCOUNT_ID).replace(/^accounts\//,'');
+    const accountIdentityVerified=Boolean(expectedAccount)&&Array.isArray(accountData?.accounts)&&accountData.accounts.some((account)=>account?.name===`accounts/${expectedAccount}`);
+    if(!accountIdentityVerified){
+      return {...failed('Google 商家',{webhookConfigured,status:accountApiStatus,reason:'google_configured_account_not_verified'}),
+        oauthRefreshVerified:true,accountApiReachable:true,accountApiStatus,accountIdentityVerified:false};
+    }
+    return connected('Google 商家',{webhookConfigured,status:accountApiStatus,details:{
+      oauthRefreshVerified:true,accountApiReachable:true,accountApiStatus,accountIdentityVerified:true
+    }});
   }catch{return failed('Google 商家',{webhookConfigured,reason:'google_probe_timeout_or_network_error'});}finally{t.done();}
 }
 

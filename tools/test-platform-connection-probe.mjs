@@ -52,3 +52,58 @@ test('LINE VOOM manual-only channel remains manual, never automatic',async()=>{
  assert.equal(item.verified,false);
  assert.equal(item.directConfigured,false);
 });
+
+const googleEnv={
+ GOOGLE_OAUTH_CLIENT_ID:'mock',GOOGLE_OAUTH_CLIENT_SECRET:'mock',
+ GOOGLE_OAUTH_REFRESH_TOKEN:'mock',GOOGLE_BUSINESS_ACCOUNT_ID:'accounts/123',GOOGLE_BUSINESS_LOCATION_ID:'locations/10'
+};
+async function mockGoogleProbe(t,accountResponse,env=googleEnv){
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls.push([new URL(url).hostname,options?.method||'GET']);
+  if(calls.length===1)return Response.json({access_token:'synthetic'});
+  if(calls.length===2)return accountResponse();
+  assert.fail('Unexpected extra network call');
+ });
+ const result=await probePublisherConnections(env);
+ assert.deepEqual(calls,[['oauth2.googleapis.com','POST'],['mybusinessaccountmanagement.googleapis.com','GET']]);
+ assert.equal(result.publishes_content,false);
+ return result.platforms['Google 商家'];
+}
+test('Google OAuth refresh success with account API 403 is not operational',async(t)=>{
+ const google=await mockGoogleProbe(t,()=>Response.json({}, {status:403}));
+ assert.equal(google.oauthRefreshVerified,true);
+ assert.equal(google.accountApiStatus,403);
+ assert.equal(google.accountIdentityVerified,false);
+ assert.equal(google.connected,false);
+ assert.equal(google.operational,false);
+ assert.equal(google.status,'google_account_api_unavailable');
+});
+test('Google OAuth refresh success with accounts timeout is not operational',async(t)=>{
+ const google=await mockGoogleProbe(t,()=>{throw new DOMException('Timed out','AbortError');});
+ assert.equal(google.oauthRefreshVerified,true);
+ assert.equal(google.accountApiStatus,0);
+ assert.equal(google.accountIdentityVerified,false);
+ assert.equal(google.connected,false);
+ assert.equal(google.operational,false);
+ assert.equal(google.status,'google_account_probe_timeout_or_network_error');
+});
+test('Google successful account list with unexpected account does not verify identity',async(t)=>{
+ const google=await mockGoogleProbe(t,()=>Response.json({accounts:[{name:'accounts/999'}],nextPageToken:'unread'}));
+ assert.equal(google.accountApiReachable,true);
+ assert.equal(google.accountIdentityVerified,false);
+ assert.equal(google.connected,false);
+ assert.equal(google.operational,false);
+ assert.equal(google.status,'google_configured_account_not_verified');
+});
+test('Google successful account list verifies the configured account only',async(t)=>{
+ const google=await mockGoogleProbe(t,()=>Response.json({accounts:[{name:'accounts/123'}]}),{
+   ...googleEnv,GOOGLE_BUSINESS_ACCOUNT_ID:'123'
+ });
+ assert.equal(google.oauthRefreshVerified,true);
+ assert.equal(google.accountApiReachable,true);
+ assert.equal(google.accountIdentityVerified,true);
+ assert.equal(google.connected,true);
+ assert.equal(google.operational,true);
+ assert.equal(google.status,'connected');
+});

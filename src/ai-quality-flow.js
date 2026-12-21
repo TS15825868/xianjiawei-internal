@@ -42,7 +42,7 @@ export async function readBoundSingleOwnerGap(env,row,fp,imageHash,receiptId=nul
   if(!((grant.authorization_ref==='2026-11-25 user confirmation for exactly 46 current named versions'&&note.id==='HIST-OWNER-GAP-20261125-'+review.id)||(grant.authorization_ref==='ops/request-owner-history-gap-acceptance-20261112.json'&&/^HIST-OWNER-GAP-[a-f0-9]{64}$/.test(note.id))))continue;
   const classification=classifyAiQualityFlow({...row,status:'pending_review'},review,[note],fp,true);
   if(classification.state!=='AI_QUALITY_COMPLETE_WITH_ACCEPTED_GAPS')continue;
-  if(await imageHash(row.image_url)!==review.image_sha256)throw Error('正式圖片實體已變更，舊缺件授權失效');
+  if(await imageHash(row.image_url,env)!==review.image_sha256)throw Error('正式圖片實體已變更，舊缺件授權失效');
   return {id:note.id,...grant};
  }
  return null;

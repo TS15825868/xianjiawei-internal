@@ -20,3 +20,41 @@ test('package preserves original bytes, order, caption and alt without marking a
 test('reject wrong post, duplicate, altered bytes, MIME, size and missing evidence',async()=>{
  for(const mutate of [p=>p.post_id='OTHER',p=>p.items[1]=p.items[0],p=>p.items[0].base64=Buffer.from([255,216,255,99,217]).toString('base64'),p=>p.items[0].mime='image/png',p=>p.items[0].bytes=6*1024*1024,p=>p.items[0].alt='短',p=>p.caption='']){const p=fixture();mutate(p);await assert.rejects(parse(file(p),'POST-1'));}
 });
+
+const editorStart=source.indexOf('async function openExistingPostForm(');
+const editorEnd=source.indexOf('function openPostForm(',editorStart);
+function editorHarness(api,maintenanceReadonly=false){
+ const forms=[],errors=[],calls=[],button={disabled:false};
+ const open=vm.runInNewContext(source.slice(editorStart,editorEnd)+';openExistingPostForm',{
+   state:{maintenanceReadonly},toast:(message)=>errors.push(message),
+   openPostForm:post=>forms.push(post),
+   api:(path,options)=>{calls.push([path,options]);return api();},
+   setButtonBusy:b=>{b.disabled=true;return()=>b.disabled=false;}
+ });
+ return {run:()=>open('POST-1',button),button,forms,errors,calls};
+}
+const bound=()=>({id:'POST-1',status:'pending_review',updated_at:'2026-12-19T08:00:00Z',
+ media_set:fixture().items.map(({sha256,alt},i)=>({id:'asset-'+i,sha256,alt,position:i}))});
+test('edit loads latest full carousel, preserves ordered evidence and never writes on open',async()=>{
+ const full=bound(),h=editorHarness(async()=>full);
+ await h.run();
+ assert.equal(h.calls.length,1);
+ assert.equal(h.calls[0][0],'/posts/POST-1');
+ assert.equal(h.calls[0][1].method,undefined);
+ assert.deepEqual(h.forms,[full]);
+ assert.equal(h.button.disabled,false);
+ assert.deepEqual(h.errors,[]);
+});
+test('do not open from the list or incomplete details after read failure/unsupported state',async()=>{
+ for(const val of [null,{...bound(),media_set:undefined},{...bound(),id:'OTHER'},{...bound(),status:'scheduled'},{...bound(),updated_at:''}]){
+   const h=editorHarness(async()=>val);await h.run();
+   assert.equal(h.forms.length,0);assert.equal(h.errors.length,1);assert.equal(h.button.disabled,false);
+ }
+ const bad=editorHarness(async()=>{throw Error('network');});await bad.run();assert.deepEqual(bad.errors,['network']);
+ const readOnly=editorHarness(async()=>bound(),true);await readOnly.run();assert.equal(readOnly.calls.length,0);
+});
+test('an authoritative single-image detail and duplicate click are handled',async()=>{
+ const post={...bound(),media_set:[]};
+ const h=editorHarness(async()=>post);await Promise.all([h.run(),h.run()]);
+ assert.equal(h.calls.length,1);assert.deepEqual(h.forms,[post]);
+});
