@@ -30,6 +30,15 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 .quick-grid a strong{font-size:16px}
 .quick-grid a span{font-size:13px;font-weight:500;color:var(--muted)}
 .quick-grid a:focus-visible,h2[tabindex="-1"]:focus-visible{outline:3px solid var(--navy);outline-offset:3px}
+.reply-intent-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:6px 0 18px}
+.reply-intent-cards button{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;min-height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--navy);font-size:15px;line-height:1.4}
+.reply-intent-cards button small{font-size:12px;font-weight:500;color:var(--muted);margin-top:4px}
+.reply-intent-cards button:hover{border-color:var(--gold);background:#fff8ec}
+.reply-intent-cards button[aria-pressed="true"]{border-color:var(--navy);background:var(--navy);color:#fff}
+.reply-intent-cards button[aria-pressed="true"] small{color:#e4decf}
+.reply-intent-cards button:focus-visible{outline:3px solid var(--navy);outline-offset:3px}
+@media(max-width:560px){.reply-intent-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.reply-intent-cards{grid-template-columns:1fr}}
 .panel h2{scroll-margin-top:18px}
 @media(max-width:360px){.quick-grid{grid-template-columns:1fr}}
 .handoff-item{border-bottom:1px solid var(--line);padding:12px 0}.handoff-item:last-child{border-bottom:0}
@@ -70,7 +79,15 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <option value="instagramComment">Instagram 公開留言</option><option value="instagramDirect">Instagram 私訊</option>
 <option value="threadsReply">Threads 公開回覆</option>
 </select></div>
-<div class="field"><label for="reply-intent">回覆情境</label><select id="reply-intent">
+<div role="group" aria-label="常用回覆情境" class="reply-intent-cards">
+<button type="button" data-reply-intent="product" aria-pressed="false">商品與成分<small>規格、商品介紹</small></button>
+<button type="button" data-reply-intent="purchase" aria-pressed="false">詢價與訂購<small>依商品、數量確認</small></button>
+<button type="button" data-reply-intent="pasteUsage" aria-pressed="false">龜鹿膏搭配<small>雞湯、排骨湯</small></button>
+<button type="button" data-reply-intent="blockUsage" aria-pressed="false">二珍寶／四珍寶<small>搭配燉煮</small></button>
+<button type="button" data-reply-intent="potUsage" aria-pressed="false">一人份／家庭份<small>料理方式</small></button>
+<button type="button" data-reply-intent="partner" aria-pressed="false">商家合作<small>合作詢問</small></button>
+</div>
+<div class="field"><label for="reply-intent">所有回覆情境（含需人工處理）</label><select id="reply-intent">
 <option value="product">查看商品與成分</option><option value="purchase">詢價或訂購</option><option value="partner">商家合作</option>
 <option value="pasteUsage">龜鹿膏怎麼加進湯？</option><option value="blockUsage">二珍寶／四珍寶怎麼燉？</option>
 <option value="potUsage">一人小鍋／全家大鍋怎麼煮？</option>
@@ -280,13 +297,19 @@ const intent = document.getElementById('reply-intent');
 const draft = document.getElementById('reply-draft');
 const copy = document.getElementById('reply-copy');
 const note = document.getElementById('reply-note');
+const intentCards = Array.from(document.querySelectorAll('[data-reply-intent]'));
 function render() {
+ for (const card of intentCards) card.setAttribute('aria-pressed', String(card.dataset.replyIntent === intent.value));
  const result = buildSocialReply(channel.value,intent.value);
  draft.textContent = result.text || '這個情境不自動產生回覆。';
  note.textContent = result.note;
  copy.disabled = !result.text;
 }
 for (const field of [channel,intent]) field.addEventListener('change',render);
+for (const card of intentCards) card.addEventListener('click', () => {
+ intent.value = card.dataset.replyIntent;
+ render();
+});
 copy.addEventListener('click',async () => {
  const result = buildSocialReply(channel.value,intent.value);
  if (!result.text) return;
