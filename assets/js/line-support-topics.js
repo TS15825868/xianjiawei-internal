@@ -25,13 +25,56 @@
     const buttons = ['save', 'approve', 'return'].map(action =>
       document.getElementById('knowledge-' + action));
     const states = { draft: '待審核', approved: '已核准', returned: '已退回' };
+    const preview = document.getElementById('knowledge-preview');
+    const previewStatus = document.getElementById('knowledge-preview-status');
+    const previewResult = document.getElementById('knowledge-preview-result');
+    const previewQuestion = document.getElementById('knowledge-preview-question');
+    const previewAnswer = document.getElementById('knowledge-preview-answer');
     let busy = false;
+
+    function clearPreview() {
+      previewResult.hidden = true;
+      previewQuestion.textContent = '';
+      previewAnswer.textContent = '';
+      previewStatus.textContent = '';
+    }
+
+    async function showApproved(category, endpoint) {
+      if (busy) return;
+      busy = true;
+      clearPreview();
+      preview.disabled = true;
+      previewStatus.textContent = '正在讀取核准答案…';
+      try {
+        const response = await fetch(endpoint + '&view=approved', { cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        const { approved } = await response.json();
+        if (approved === null) {
+          previewStatus.textContent = '目前沒有有效的核准答案。';
+          return;
+        }
+        if (approved?.category !== category || !Number.isSafeInteger(approved.revision) ||
+            typeof approved.question !== 'string' || typeof approved.answer !== 'string') throw new Error();
+        previewQuestion.textContent = approved.question;
+        previewAnswer.textContent = approved.answer;
+        previewStatus.textContent = '目前有效：第 ' + approved.revision + ' 版';
+        previewResult.hidden = false;
+      } catch {
+        previewStatus.textContent = '暫時無法讀取核准答案，請再試一次。';
+      } finally {
+        preview.disabled = false;
+        busy = false;
+      }
+    }
 
     async function edit(category, action, revision) {
       if (busy) return;
       busy = true;
       editor.hidden = false;
       heading.textContent = category;
+      clearPreview();
+      preview.disabled = true;
+      preview.onclick = null;
       editorStatus.textContent = '處理中…';
       buttons.forEach(button => { button.disabled = true; });
       const endpoint = '/api/line-support-knowledge?category=' + encodeURIComponent(category);
@@ -64,6 +107,8 @@
           const operation = ['save', 'approve', 'return'][index];
           button.onclick = () => edit(category, operation, latest?.revision || 0);
         });
+        preview.disabled = false;
+        preview.onclick = () => showApproved(category, endpoint);
         editorStatus.textContent = latest ? states[latest.state] : '尚無草稿。';
       } catch {
         editorStatus.textContent = '暫時無法處理，請重新選擇分類確認最新狀態。';
