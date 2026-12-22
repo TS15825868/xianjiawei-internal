@@ -47,3 +47,42 @@ test('權限拒絕或分類不符時保持隱藏',async()=>{
  assert.equal(x.get('knowledge-preview-answer').textContent,'');
  assert.equal(x.get('knowledge-preview-result').hidden,true);
 });
+
+async function setupList(listResponse){
+  const els=new Map(), calls=[];
+  const get=id=>{if(!els.has(id)){const x=element();x.events={};x.addEventListener=(name,fn)=>{x.events[name]=fn};x.focus=()=>{x.focused=true};els.set(id,x)}return els.get(id)};
+  await vm.runInNewContext(src,{Option:class{},document:{getElementById:get,createElement:element},fetch:async(url,options)=>{
+    calls.push({url,options});return listResponse;
+  }});
+  return {get,calls};
+}
+test('空清單顯示客服快選，不建立資料',async()=>{
+ const x=await setupList({ok:true,status:200,json:async()=>({topics:[]})});
+ assert.match(x.get('support-status').textContent,/目前沒有未解答分類/);
+ assert.equal(x.get('support-empty-help').hidden,false);
+ assert.equal(x.get('support-filter-help').hidden,true);
+ assert.equal(x.calls.length,1);
+ assert.equal(x.calls[0].options.cache,'no-store');
+});
+test('篩選無結果可清除並恢復清單',async()=>{
+ const x=await setupList({ok:true,status:200,json:async()=>({topics:[{category:'料理',review_state:'pending',occurrences:1}]})});
+ x.get('support-search').value='不存在';
+ x.get('support-search').events.input();
+ assert.equal(x.get('support-empty-help').hidden,true);
+ assert.equal(x.get('support-filter-help').hidden,false);
+ x.get('support-clear').onclick();
+ assert.equal(x.get('support-search').value,'');
+ assert.equal(x.get('support-filter').value,'');
+ assert.equal(x.get('support-filter-help').hidden,true);
+ assert.equal(x.get('support-search').focused,true);
+ assert.equal(x.get('support-topics').children.length,1);
+ assert.equal(x.calls.length,1);
+});
+test('讀取失敗及無權限不當作空清單',async()=>{
+ for(const response of [{ok:false,status:500},{ok:false,status:403},{ok:true,status:200,json:async()=>({topics:null})}]){
+   const x=await setupList(response);
+   assert.match(x.get('support-status').textContent,/無法讀取|有權限/);
+   assert.equal(x.get('support-empty-help').hidden,true);
+   assert.equal(x.get('support-filter-help').hidden,true);
+ }
+});
