@@ -10,7 +10,11 @@
     }
     if (!response.ok) throw new Error();
     const { topics } = await response.json();
+    if (!Array.isArray(topics)) throw new Error();
     const search = document.getElementById('support-search');
+    const emptyHelp = document.getElementById('support-empty-help');
+    const filterHelp = document.getElementById('support-filter-help');
+    const clear = document.getElementById('support-clear');
     const filter = document.getElementById('support-filter');
     for (const state of [...new Set(topics.map(topic => topic.review_state))]) {
       filter.add(new Option(labels[state] || state, state));
@@ -137,11 +141,19 @@
         button.onclick = () => edit(topic.category);
         row.insertCell().append(button);
       }
+      emptyHelp.hidden = topics.length !== 0;
+      filterHelp.hidden = topics.length === 0 || matches.length !== 0;
       status.textContent = matches.length
         ? `顯示 ${matches.length} 筆分類（最近 100 筆內）`
-        : '沒有符合條件的分類紀錄。';
+        : topics.length === 0 ? '目前沒有未解答分類。' : '沒有符合條件的分類紀錄。';
     }
 
+    clear.onclick = () => {
+      search.value = '';
+      filter.value = '';
+      render();
+      search.focus();
+    };
     search.addEventListener('input', render);
     filter.addEventListener('change', render);
     render();
