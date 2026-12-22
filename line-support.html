@@ -24,6 +24,16 @@
     <button type="button" id="knowledge-approve">核准已儲存草稿</button>
     <button type="button" id="knowledge-return">退回草稿</button>
     <p role="status" id="knowledge-status"></p>
+    <section aria-labelledby="knowledge-preview-title">
+      <h3 id="knowledge-preview-title">目前核准的答案</h3>
+      <p>這裡只預覽目前有效的版本，不會發送給客人。</p>
+      <button type="button" id="knowledge-preview" class="btn" style="min-height:44px" disabled>查看核准答案</button>
+      <p id="knowledge-preview-status" role="status"></p>
+      <dl id="knowledge-preview-result" hidden>
+        <dt>問題</dt><dd id="knowledge-preview-question" style="white-space:pre-wrap;overflow-wrap:anywhere"></dd>
+        <dt>回答</dt><dd id="knowledge-preview-answer" style="white-space:pre-wrap;overflow-wrap:anywhere"></dd>
+      </dl>
+    </section>
     <h3>操作紀錄</h3>
     <ol id="knowledge-history"></ol>
   </section>
