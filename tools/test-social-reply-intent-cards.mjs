@@ -79,3 +79,50 @@ test('changing channel updates preview while retaining correct card; copy still 
  assert.deepEqual(writes,[fields['reply-draft'].textContent]);
  assert.match(fields['reply-note'].textContent,/尚未發送/);
 });
+
+const factsScript=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+assert.ok(factsScript,'formal product draft script is present');
+function setupFacts(){
+ const fields={product:element('guilu-gao'),topic:element('ingredients'),result:element(),status:element(),generate:element(),copy:element(),'check-ai-ops':element(),'ai-ops-status':element(),'ai-ops-summary':element(),'load-line-handoffs':element(),'line-handoff-status':element(),'line-handoff-list':element()};
+ const requests=[],writes=[];
+ const document={getElementById:id=>fields[id]};
+ const fetch=(url,args)=>new Promise(resolve=>requests.push({url,args,resolve}));
+ const navigator={clipboard:{writeText:async text=>writes.push(text)}};
+ runInNewContext(factsScript,{document,navigator,fetch});
+ return {fields,requests,writes};
+}
+const factsSuccess=reply=>({ok:true,json:async()=>({ok:true,sent:false,humanReviewRequired:true,reply})});
+test('switching product during formal draft request discards late success, never copies stale reply',async()=>{
+ const {fields,requests,writes}=setupFacts();
+ const pending=fields.generate.fire('click');
+ fields.product.value='luerong-fen';fields.product.fire('change');
+ requests[0].resolve(factsSuccess('龜鹿膏成分測試'));
+ await pending;
+ assert.match(fields.result.textContent,/重新取得草稿/);
+ assert.equal(fields.copy.disabled,true);
+ await fields.copy.fire('click');
+ assert.equal(writes.length,0);
+ const next=fields.generate.fire('click');
+ assert.equal(JSON.parse(requests[1].args.body).productId,'luerong-fen');
+ requests[1].resolve(factsSuccess('鹿茸粉成分測試'));
+ await next;
+ assert.equal(fields.copy.disabled,false);
+ await fields.copy.fire('click');
+ assert.deepEqual(writes,['鹿茸粉成分測試']);
+});
+test('switching question away then back invalidates late failure and success',async()=>{
+ for(const response of [factsSuccess('舊成分草稿'),{ok:false,status:503,json:async()=>({ok:false})}]){
+  const {fields,requests,writes}=setupFacts();
+  const pending=fields.generate.fire('click');
+  fields.topic.value='specification';fields.topic.fire('change');
+  fields.topic.value='ingredients';fields.topic.fire('change');
+  requests[0].resolve(response);
+  await pending;
+  assert.match(fields.result.textContent,/重新取得草稿/);
+  assert.equal(fields.status.textContent,'');
+  assert.equal(fields.copy.disabled,true);
+  assert.equal(fields.generate.disabled,false);
+  await fields.copy.fire('click');
+  assert.deepEqual(writes,[]);
+ }
+});
