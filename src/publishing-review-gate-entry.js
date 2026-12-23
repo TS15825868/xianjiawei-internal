@@ -1,6 +1,7 @@
 import {hasUnconfirmedPublicServiceClaim,hasPublicPhonePromotion} from './public-service-claim-policy.js';
 import {classifyAiQualityFlow,readBoundSingleOwnerGap} from './ai-quality-flow.js';
 import {productEqualityErrors} from './product-equality-policy.js';
+import { archiveGapEligibility, canRecordVersionedArchiveGap, loadLatestArchiveReview, loadArchiveNotes, readVersionedArchiveGap, recordVersionedArchiveGap, verifyArchiveAssets } from './owner-versioned-archive-gap.js';
 import {recordAiDeferral} from './ai-review-deferral.js';
 import app from './flexible-publish-entry.js';
 import {assessAutopublishCandidate} from './ai-autopublish-policy.js';
@@ -137,6 +138,22 @@ function productMatchErrors(row){
   return[...new Set(errors)]
 }
 function checklistFrom(body){const value=body?.review_checklist&&typeof body.review_checklist==='object'&&!Array.isArray(body.review_checklist)?body.review_checklist:{};return{value,missing:REQUIRED_CHECKS.filter(key=>value[key]!==true)}}
+async function versionedArchiveContext(env,row,fp,{review,collisions,approval=false}={}){
+  review=review||await loadLatestArchiveReview(env,row.id);
+  const notes=await loadArchiveNotes(env,row.id);
+  const known=collisions||await duplicatePostErrors(env,row);
+  const errors=[...productMatchErrors(row),...productEqualityErrors(row)];
+  const held=notes.some(n=>!n)||!!publishedPlatformReceiptHold(row)||isWeatherPost(row)||
+    (!approval&&(await activeExternalSchedule(env,row.id)||await imageDeliveryHold(env,row.id)));
+  const eligible=archiveGapEligibility(row,fp,review,REQUIRED_CHECKS,{collisions:known,notes:notes.filter(Boolean),errors,held});
+  return {review,eligible};
+}
+async function verifyNewGap(env,row,fp,receiptId=null,approval=false){
+  const {review,eligible}=await versionedArchiveContext(env,row,fp,{approval});
+  const grant=await readVersionedArchiveGap(env,row,fp,review,eligible,receiptId);
+  if(grant)await verifyArchiveAssets(env,row,review,eligible);
+  return grant;
+}
 async function gateState(env,row){
   if(!row)return{ok:false,reason:'找不到貼文'};if(row.published_at||['published','archived'].includes(clean(row.status)))return{ok:false,reason:'已有發布歷史，不能再次審核或發布'};
   const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)return{ok:false,reason:priorPublic.reason};
@@ -160,7 +177,12 @@ async function gateState(env,row){
   const current=await fingerprint(row);
   if(gate.content_fingerprint!==current)return{ok:false,reason:'文案或圖片已變更，先前圖文審核已自動失效'};
   if(Number(gate.copy_image_match||0)!==1)return{ok:false,reason:'文案與圖片尚未確認一致'};
-  if(reviewedChecks.evidence_source==='owner_acceptance_of_current_ai_evidence'&&reviewedChecks.historical_gap_receipt&&(!row.media_set_json||row.media_set_json==='[]')){
+  const newArchiveReceipt=String(reviewedChecks.historical_gap_receipt||'').startsWith('ARCHIVE-GAP-');
+  if(newArchiveReceipt){
+    try{if(!await verifyNewGap(env,row,current,reviewedChecks.historical_gap_receipt,true))return{ok:false,reason:'現版歷史缺件確認已失效或出現圖文疑慮，禁止發布'};}
+    catch(error){return{ok:false,reason:clean(error.message)};}
+  }
+  if(!newArchiveReceipt&&reviewedChecks.evidence_source==='owner_acceptance_of_current_ai_evidence'&&reviewedChecks.historical_gap_receipt&&(!row.media_set_json||row.media_set_json==='[]')){
     try{if(!await readBoundSingleOwnerGap(env,row,current,imageHash,reviewedChecks.historical_gap_receipt))return{ok:false,reason:'現版單圖缺件授權已失效，禁止排程或發布'};}
     catch(error){return{ok:false,reason:clean(error.message)};}
   }
@@ -171,7 +193,7 @@ async function gateState(env,row){
   if(row.media_set_json&&row.media_set_json!=='[]'){
     const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');
     const quality=await verifyCurrentAiQuality(env,row,current);
-    if(!quality.ok||!quality.media_set?.length){
+    if((!quality.ok||!quality.media_set?.length)&&!newArchiveReceipt){
       try{const {readOwnerCarouselGap}=await import('./owner-carousel-gap.js');if(!await readOwnerCarouselGap(env,row,current,REQUIRED_CHECKS))return{ok:false,reason:quality.reason||'完整輪播尚未通過現版審核'};}
       catch(error){return{ok:false,reason:clean(error.message)};}
     }
@@ -207,6 +229,7 @@ async function ownerAcceptsAiEvidence(env,row,body,profile){
   if(!quality.ok){
     const {readOwnerCarouselGap,recordOwnerCarouselGap}=await import('./owner-carousel-gap.js');
     gap=await readOwnerCarouselGap(env,row,fp,REQUIRED_CHECKS);
+    if(!gap&&body.accept_owner_gap===true)gap=await verifyNewGap(env,row,fp);
     if(!gap&&body.accept_owner_gap===true)gap=await readBoundSingleOwnerGap(env,row,fp,imageHash);
     if(!gap&&body.accept_owner_gap===true)gap=await recordOwnerCarouselGap(env,row,fp,profile,REQUIRED_CHECKS);
     if(!gap)throw Error(quality.reason||'缺少有效現版證據');
@@ -221,7 +244,7 @@ async function ownerAcceptsAiEvidence(env,row,body,profile){
   checklist.historical_duplicate_result=gap?'DEFER':'verified_ai_evidence';
   return {...body,review_checklist:checklist,copy_image_match:true};
 }
-async function saveGate(env,row,body,profile){const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)throw new Error(priorPublic.reason);const checklist=checklistFrom(body);if(checklist.missing.length)throw new Error(`16項圖文審核尚未完成：${checklist.missing.join('、')}`);if(body?.copy_image_match!==true)throw new Error('必須確認「文案與圖片一致」才能核准');const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)throw new Error([...new Set(errors)].join('；'));const fp=await fingerprint(row),now=new Date().toISOString();if(row.media_set_json&&row.media_set_json!=='[]'){const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');const quality=await verifyCurrentAiQuality(env,row,fp);if(!quality.ok||!quality.media_set?.length){const {readOwnerCarouselGap}=await import('./owner-carousel-gap.js');if(!await readOwnerCarouselGap(env,row,fp,REQUIRED_CHECKS))throw Error(quality.reason||'完整輪播尚未完成現版AI品質覆核');}}await ensureSchema(env);await env.DB.prepare(`INSERT INTO social_post_review_gates(post_id,content_fingerprint,checklist_json,copy_image_match,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET content_fingerprint=excluded.content_fingerprint,checklist_json=excluded.checklist_json,copy_image_match=excluded.copy_image_match,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`).bind(row.id,fp,JSON.stringify(checklist.value),1,clean(profile?.email),now).run()}
+async function saveGate(env,row,body,profile){const priorPublic=publishedPlatformReceiptHold(row);if(priorPublic)throw new Error(priorPublic.reason);const checklist=checklistFrom(body);if(checklist.missing.length)throw new Error(`16項圖文審核尚未完成：${checklist.missing.join('、')}`);if(body?.copy_image_match!==true)throw new Error('必須確認「文案與圖片一致」才能核准');const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)throw new Error([...new Set(errors)].join('；'));const fp=await fingerprint(row),now=new Date().toISOString();if(row.media_set_json&&row.media_set_json!=='[]'){const {verifyCurrentAiQuality}=await import('./ai-quality-review.js');const quality=await verifyCurrentAiQuality(env,row,fp);if((!quality.ok||!quality.media_set?.length)&&!(String(checklist.value.historical_gap_receipt||'').startsWith('ARCHIVE-GAP-')&&checklist.value.evidence_source==='owner_acceptance_of_current_ai_evidence'&&profile?.role==='owner'&&await verifyNewGap(env,row,fp,checklist.value.historical_gap_receipt))){const {readOwnerCarouselGap}=await import('./owner-carousel-gap.js');if(!await readOwnerCarouselGap(env,row,fp,REQUIRED_CHECKS))throw Error(quality.reason||'完整輪播尚未完成現版AI品質覆核');}}await ensureSchema(env);await env.DB.prepare(`INSERT INTO social_post_review_gates(post_id,content_fingerprint,checklist_json,copy_image_match,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET content_fingerprint=excluded.content_fingerprint,checklist_json=excluded.checklist_json,copy_image_match=excluded.copy_image_match,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`).bind(row.id,fp,JSON.stringify(checklist.value),1,clean(profile?.email),now).run()}
 async function clearGate(env,id){try{await ensureSchema(env);await env.DB.prepare('DELETE FROM social_post_review_gates WHERE post_id=?').bind(id).run()}catch{}}
 async function invalidateEditedPost(env,id,before){
   // The underlying worker already resets approval in an atomic, history-guarded
@@ -359,6 +382,14 @@ export default{async fetch(request,env,ctx){
     const body=await readBody(request),fp=await fingerprint(row);
     if(row.status!=='pending_review'||row.published_at||row.scheduled_at||row.approved_by||body?.content_fingerprint!==fp)
       return json({error:'僅接受目前版本的未核准待審稿'},409);
+    if(body?.acknowledge_archive_gap===true){
+      try{
+        const {review,eligible}=await versionedArchiveContext(env,row,fp);
+        if(body.ai_review_id!==review?.id)throw Error('AI 證據已更新，請重新讀取');
+        const saved=await recordVersionedArchiveGap(env,row,fp,review,eligible,profile);
+        return json({ok:true,owner_gap_acceptance:saved,auto_schedule:false,auto_publish:false});
+      }catch(error){return json({error:clean(error.message)},409);}
+    }
     if(body?.accept_owner_gap===true){
       const errors=[...productMatchErrors(row),...await duplicatePostErrors(env,row)];
       if(errors.length)return json({error:errors.join('；')},409);
@@ -480,8 +511,12 @@ export default{async fetch(request,env,ctx){
     })[0]||null;
     const matchingOwnerReceipt=humanNotes.some(note=>note.matches_current_content&&note.id==='HIST-a1ff340f-56a9-4752-897e-42978e011b3c');
     const mayAcceptOwnerGap=matchingOwnerReceipt&&profile.role==='owner'&&row.status==='pending_review'&&!ownerGap&&!currentCollisions.length&&(await import('./owner-carousel-gap.js')).isOwnerCarouselGapScope(row,current);
+    const checkArchive=profile.role==='owner'&&!ownerGap&&['clear','passed'].includes(row.image_quality_status)&&newest?.reviewer_type==='AI'&&newest.decision==='NEEDS_HUMAN_REVIEW'&&newest.content_fingerprint===current&&newest.image_url===row.image_url&&canRecordVersionedArchiveGap(row);
+    const archive=checkArchive?await versionedArchiveContext(env,row,current,{review:newest,collisions:currentCollisions}):null;
+    const versionedGap=archive?await readVersionedArchiveGap(env,row,current,archive.review,archive.eligible):null;
+    const archiveState=versionedGap?'owner_acknowledged':archive?.eligible.state||null;
     const mayEnterHumanReview=!!ownerGap&&row.status==='pending_review'&&!row.approved_by&&!row.approved_at&&!row.scheduled_at&&!row.published_at&&!Number(row.image_approved||0)&&!currentCollisions.length&&!productMatchErrors(row).length;
-    return json({historical_review:{owner_gap_acceptance:ownerGap,may_enter_human_review:mayEnterHumanReview,may_accept_owner_gap:mayAcceptOwnerGap,may_record:clean(profile?.role)==='owner'&&row.status==='pending_review'&&!row.approved_by&&!row.published_at&&!row.scheduled_at,version_bound_duplicate_evidence:duplicateEvidence,known_post_collisions:currentCollisions,human_notes:humanNotes,coverage_reference:'/ops/receipts/20261111-firstparty-historical-media-recovery.json',coverage_summary:'既有紀錄仍列 15 份未取得媒體及部分舊輪播子圖。已知查證：兩筆 Instagram HTTP 403，一筆 Facebook 檔案大小未通過驗證。缺件限制歷史比對範圍，不代表這篇已發現重複。'},post_id:id,current:{...postMaterial(row),status:row.status,updated_at:row.updated_at,content_fingerprint:current},required_checks:REQUIRED_CHECKS,reviews:(history.results||[]).map(review=>{
+    return json({historical_review:{owner_gap_acceptance:ownerGap||versionedGap,may_enter_human_review:mayEnterHumanReview||!!versionedGap,may_accept_owner_gap:mayAcceptOwnerGap,archive_gap_state:archiveState,may_acknowledge_archive_gap:archiveState==='archive_only',archive_ai_review_id:archive?.review?.id||null,may_record:clean(profile?.role)==='owner'&&row.status==='pending_review'&&!row.approved_by&&!row.published_at&&!row.scheduled_at,version_bound_duplicate_evidence:duplicateEvidence,known_post_collisions:currentCollisions,human_notes:humanNotes,coverage_reference:'/ops/receipts/20261111-firstparty-historical-media-recovery.json',coverage_summary:'既有紀錄仍列 15 份未取得媒體及部分舊輪播子圖。已知查證：兩筆 Instagram HTTP 403，一筆 Facebook 檔案大小未通過驗證。缺件限制歷史比對範圍，不代表這篇已發現重複。'},post_id:id,current:{...postMaterial(row),status:row.status,updated_at:row.updated_at,content_fingerprint:current},required_checks:REQUIRED_CHECKS,reviews:(history.results||[]).map(review=>{
       let evidence=null;try{evidence=JSON.parse(review.evidence_json)}catch{}
       const {evidence_json,...summary}=review;
       return {...summary,matches_current_content:review.content_fingerprint===current&&review.image_url===row.image_url,evidence,evidence_parse_error:evidence===null};
