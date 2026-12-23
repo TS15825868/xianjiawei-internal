@@ -1,7 +1,6 @@
 import {hasUnconfirmedPublicServiceClaim,hasPublicPhonePromotion} from './public-service-claim-policy.js';
 import {classifyAiQualityFlow,readBoundSingleOwnerGap} from './ai-quality-flow.js';
 import {productEqualityErrors} from './product-equality-policy.js';
-import { archiveGapEligibility, canRecordVersionedArchiveGap, loadLatestArchiveReview, loadArchiveNotes, readVersionedArchiveGap, recordVersionedArchiveGap, verifyArchiveAssets } from './owner-versioned-archive-gap.js';
 import {recordAiDeferral} from './ai-review-deferral.js';
 import app from './flexible-publish-entry.js';
 import {assessAutopublishCandidate} from './ai-autopublish-policy.js';
@@ -139,19 +138,20 @@ function productMatchErrors(row){
 }
 function checklistFrom(body){const value=body?.review_checklist&&typeof body.review_checklist==='object'&&!Array.isArray(body.review_checklist)?body.review_checklist:{};return{value,missing:REQUIRED_CHECKS.filter(key=>value[key]!==true)}}
 async function versionedArchiveContext(env,row,fp,{review,collisions,approval=false}={}){
-  review=review||await loadLatestArchiveReview(env,row.id);
-  const notes=await loadArchiveNotes(env,row.id);
+  const checks=await import('./owner-versioned-archive-gap.js');
+  review=review||await checks.loadLatestArchiveReview(env,row.id);
+  const notes=await checks.loadArchiveNotes(env,row.id);
   const known=collisions||await duplicatePostErrors(env,row);
   const errors=[...productMatchErrors(row),...productEqualityErrors(row)];
   const held=notes.some(n=>!n)||!!publishedPlatformReceiptHold(row)||isWeatherPost(row)||
     (!approval&&(await activeExternalSchedule(env,row.id)||await imageDeliveryHold(env,row.id)));
-  const eligible=archiveGapEligibility(row,fp,review,REQUIRED_CHECKS,{collisions:known,notes:notes.filter(Boolean),errors,held});
-  return {review,eligible};
+  const eligible=checks.archiveGapEligibility(row,fp,review,REQUIRED_CHECKS,{collisions:known,notes:notes.filter(Boolean),errors,held});
+  return {review,eligible,checks};
 }
 async function verifyNewGap(env,row,fp,receiptId=null,approval=false){
-  const {review,eligible}=await versionedArchiveContext(env,row,fp,{approval});
-  const grant=await readVersionedArchiveGap(env,row,fp,review,eligible,receiptId);
-  if(grant)await verifyArchiveAssets(env,row,review,eligible);
+  const {review,eligible,checks}=await versionedArchiveContext(env,row,fp,{approval});
+  const grant=await checks.readVersionedArchiveGap(env,row,fp,review,eligible,receiptId);
+  if(grant)await checks.verifyArchiveAssets(env,row,review,eligible);
   return grant;
 }
 async function gateState(env,row){
@@ -384,9 +384,9 @@ export default{async fetch(request,env,ctx){
       return json({error:'僅接受目前版本的未核准待審稿'},409);
     if(body?.acknowledge_archive_gap===true){
       try{
-        const {review,eligible}=await versionedArchiveContext(env,row,fp);
+        const {review,eligible,checks}=await versionedArchiveContext(env,row,fp);
         if(body.ai_review_id!==review?.id)throw Error('AI 證據已更新，請重新讀取');
-        const saved=await recordVersionedArchiveGap(env,row,fp,review,eligible,profile);
+        const saved=await checks.recordVersionedArchiveGap(env,row,fp,review,eligible,profile);
         return json({ok:true,owner_gap_acceptance:saved,auto_schedule:false,auto_publish:false});
       }catch(error){return json({error:clean(error.message)},409);}
     }
@@ -511,9 +511,9 @@ export default{async fetch(request,env,ctx){
     })[0]||null;
     const matchingOwnerReceipt=humanNotes.some(note=>note.matches_current_content&&note.id==='HIST-a1ff340f-56a9-4752-897e-42978e011b3c');
     const mayAcceptOwnerGap=matchingOwnerReceipt&&profile.role==='owner'&&row.status==='pending_review'&&!ownerGap&&!currentCollisions.length&&(await import('./owner-carousel-gap.js')).isOwnerCarouselGapScope(row,current);
-    const checkArchive=profile.role==='owner'&&!ownerGap&&['clear','passed'].includes(row.image_quality_status)&&newest?.reviewer_type==='AI'&&newest.decision==='NEEDS_HUMAN_REVIEW'&&newest.content_fingerprint===current&&newest.image_url===row.image_url&&canRecordVersionedArchiveGap(row);
+    const checkArchive=profile.role==='owner'&&!ownerGap&&['clear','passed'].includes(row.image_quality_status)&&newest?.reviewer_type==='AI'&&newest.decision==='NEEDS_HUMAN_REVIEW'&&newest.content_fingerprint===current&&newest.image_url===row.image_url&&row.status==='pending_review'&&!row.approved_at&&!row.approved_by&&!row.scheduled_at&&!row.published_at&&!Number(row.image_approved||0);
     const archive=checkArchive?await versionedArchiveContext(env,row,current,{review:newest,collisions:currentCollisions}):null;
-    const versionedGap=archive?await readVersionedArchiveGap(env,row,current,archive.review,archive.eligible):null;
+    const versionedGap=archive?await archive.checks.readVersionedArchiveGap(env,row,current,archive.review,archive.eligible):null;
     const archiveState=versionedGap?'owner_acknowledged':archive?.eligible.state||null;
     const mayEnterHumanReview=!!ownerGap&&row.status==='pending_review'&&!row.approved_by&&!row.approved_at&&!row.scheduled_at&&!row.published_at&&!Number(row.image_approved||0)&&!currentCollisions.length&&!productMatchErrors(row).length;
     return json({historical_review:{owner_gap_acceptance:ownerGap||versionedGap,may_enter_human_review:mayEnterHumanReview||!!versionedGap,may_accept_owner_gap:mayAcceptOwnerGap,archive_gap_state:archiveState,may_acknowledge_archive_gap:archiveState==='archive_only',archive_ai_review_id:archive?.review?.id||null,may_record:clean(profile?.role)==='owner'&&row.status==='pending_review'&&!row.approved_by&&!row.published_at&&!row.scheduled_at,version_bound_duplicate_evidence:duplicateEvidence,known_post_collisions:currentCollisions,human_notes:humanNotes,coverage_reference:'/ops/receipts/20261111-firstparty-historical-media-recovery.json',coverage_summary:'既有紀錄仍列 15 份未取得媒體及部分舊輪播子圖。已知查證：兩筆 Instagram HTTP 403，一筆 Facebook 檔案大小未通過驗證。缺件限制歷史比對範圍，不代表這篇已發現重複。'},post_id:id,current:{...postMaterial(row),status:row.status,updated_at:row.updated_at,content_fingerprint:current},required_checks:REQUIRED_CHECKS,reviews:(history.results||[]).map(review=>{

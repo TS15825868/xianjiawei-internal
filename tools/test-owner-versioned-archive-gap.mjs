@@ -49,9 +49,9 @@ test('official entry GET reports archive state without writes; stale versions ca
   let exactReview;
   let notes=[];
   const url='https://test.invalid/api/posts/fixture/';
-  const apiSource=readFileSync(new URL('../src/publishing-review-gate-entry.js',import.meta.url),'utf8').replace(/^import .*;$/gm,'');
+  const apiSource=readFileSync(new URL('../src/publishing-review-gate-entry.js',import.meta.url),'utf8').replace(/^import .*;$/gm,'')
+    .replace("import('./owner-versioned-archive-gap.js')", 'import('+JSON.stringify(new URL('../src/owner-versioned-archive-gap.js',import.meta.url).href)+')');
   const deps=`
-    import {archiveGapEligibility,canRecordVersionedArchiveGap,loadLatestArchiveReview,loadArchiveNotes,readVersionedArchiveGap,recordVersionedArchiveGap} from ${JSON.stringify(new URL('../src/owner-versioned-archive-gap.js',import.meta.url).href)};
     const app={fetch:()=>Response.json({role:'owner',email:'owner@example.com'})};
     const hasUnconfirmedPublicServiceClaim=()=>false,hasPublicPhonePromotion=()=>false,
       productEqualityErrors=()=>[],classifyAiQualityFlow=()=>({state:'AI_EVIDENCE_REQUIRED'}),
