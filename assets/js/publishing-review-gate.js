@@ -226,7 +226,7 @@
       const fp=context.current?.content_fingerprint,history=context.historical_review||{};
       const review=(context.reviews||[])[0];
       if(history.archive_gap_state==='archive_only')throw Error('只有歷史素材缺件。請先在「提交 AI 審核證據 → 人工歷史去重覆核」確認本版缺件，再另行授權發布。');
-      if(['collision_blocked','suspected_collision'].includes(history.archive_gap_state))throw Error('有已知或疑似重複；請先查清楚，不能以缺件確認代替。');
+      if((history.archive_gap_state==='collision_blocked'||history.archive_gap_state==='suspected_collision'))throw Error('有已知或疑似重複；請先查清楚，不能以缺件確認代替。');
       const gap=Boolean(history.may_accept_owner_gap||history.may_enter_human_review);
       if(!fp||!review?.matches_current_content||(!gap&&review.decision!=='AI_APPROVED'))throw Error('現版AI證據尚未完成，請先補證或處理真正的圖文錯誤');
       const action=immediate?'立即發布':'依既有候選時間安排發布';
