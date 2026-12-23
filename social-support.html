@@ -118,22 +118,24 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 'use strict';
 const names={ 'guilu-gao':'龜鹿膏','guilu-drink-30':'龜鹿飲30cc玻璃罐','guilu-drink-180':'龜鹿飲180cc鋁袋','luerong-fen':'鹿茸粉'};
 const product=document.getElementById('product'),topic=document.getElementById('topic'),result=document.getElementById('result'),status=document.getElementById('status'),generate=document.getElementById('generate'),copy=document.getElementById('copy');
-let safeReply='';
-for(const item of [product,topic])item.addEventListener('change',()=>{safeReply='';copy.disabled=true;result.textContent='選項已更新，請重新取得草稿。';status.textContent='';});
+let safeReply='',selectionRevision=0;
+for(const item of [product,topic])item.addEventListener('change',()=>{selectionRevision++;safeReply='';copy.disabled=true;result.textContent='選項已更新，請重新取得草稿。';status.className='';status.textContent='';});
 generate.addEventListener('click',async()=>{
  if(generate.disabled)return;
  safeReply='';generate.disabled=true;copy.disabled=true;status.className='';status.textContent='正在讀取正式資料…';
- const id=product.value,name=names[id],t=topic.value;
+ const id=product.value,name=names[id],t=topic.value,revision=selectionRevision;
+ const isCurrent=()=>revision===selectionRevision&&id===product.value&&t===topic.value;
  try{
   if(!name||!['ingredients','specification'].includes(t))throw Error('無效選項');
   const request={productId:id,topic:t,question:'請問'+name+'的'+(t==='ingredients'?'成分':'規格')+'是什麼？'};
   const response=await fetch('/api/social-facts/suggest',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify(request)});
   const data=await response.json().catch(()=>null);
+  if(!isCurrent())return;
   if(!response.ok||data?.ok!==true||data?.sent!==false||data?.humanReviewRequired!==true||typeof data.reply!=='string')
    throw Error(response.status===401||response.status===403?'需要有效的內部登入權限':'正式產品資料暫不可用，請轉人工處理');
   safeReply=data.reply;result.textContent=safeReply;copy.disabled=false;
   status.textContent='已取得正式資料草稿，請人工核對後再使用。';
- }catch(error){result.textContent='未取得合格草稿。';status.className='error';status.textContent=error.message||'查詢失敗';}
+ }catch(error){if(!isCurrent())return;result.textContent='未取得合格草稿。';status.className='error';status.textContent=error.message||'查詢失敗';}
  finally{generate.disabled=false;}
 });
 copy.addEventListener('click',async()=>{
