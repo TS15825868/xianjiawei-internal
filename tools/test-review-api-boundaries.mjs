@@ -17,7 +17,7 @@ assert.match(source,/reviewer_type:'HUMAN'/, 'Only a verified HUMAN review gate 
 assert.match(source,/auto_schedule:false,queued_for_work:/,
   'Local Work queue must never claim a remote scheduled publication');
 source=source.replace("import app from './flexible-publish-entry.js';",`const app={fetch:async request=>new URL(request.url).pathname==='/api/me'?Response.json({email:'reviewer@example.com',role:globalThis.__reviewTest.role??'owner'}):(globalThis.__reviewTest.forwarded++,Response.json({ok:true}))};`);
-source=source.replace("import {enqueueMetricool,metricoolOwns,metricoolImmediate} from './metricool-sync.js';",'const enqueueMetricool=async()=>({ok:true}),metricoolOwns=async()=>Boolean(globalThis.__reviewTest.externalLink),metricoolImmediate=async()=>{throw Error("unexpected publish")};');
+source=source.replace("import {enqueueMetricool,metricoolOwns,metricoolImmediate} from './metricool-sync.js';",'const enqueueMetricool=async(...args)=>{globalThis.__reviewTest.lastEnqueue=args;return {ok:true,externalScheduled:false}},metricoolOwns=async()=>Boolean(globalThis.__reviewTest.externalLink),metricoolImmediate=async()=>{throw Error("unexpected publish")};');
 source=source.replace("import {imageHash,recordAiReview,aiGate,ensureAiSchema} from './ai-quality-review.js';",'const imageHash=()=>"isolated",recordAiReview=()=>{throw Error("unexpected AI write")},aiGate=async()=>({ok:false,reason:"No AI evidence in isolated tests"});');
 source=source.replace("import { publishedPlatformReceiptHold } from './external-published-receipt-holds.js';",'const publishedPlatformReceiptHold=(row)=>null; // isolated: external receipts exercised separately');
 const {default:gate,REQUIRED_CHECKS,fingerprint,invalidateEditedPost,productMatchErrors,gateState}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
@@ -114,6 +114,29 @@ state.review={content_fingerprint:await fingerprint(state.row),checklist_json:JS
   assert.equal((await gateState(env,state.row)).ok,true,'authorized reviewed fixture remains valid');
 }
 console.log('PASS low-privilege roles cannot approve, schedule, edit or queue immediate publication, including Metricool-linked posts');
+
+// User-facing status endpoint must route a local reservation through the
+// atomic reschedule helper, never the older post-only status write.
+{
+  const before=state.forwarded;
+  const date='2099-01-05T02:00:00Z';
+  state.externalLink={metricool_id:null,state:'awaiting_work'};
+  delete state.lastEnqueue;
+  const response=await post('status',{status:'scheduled',scheduled_at:date});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).externalScheduled,false);
+  assert.equal(state.forwarded,before);
+  assert.equal(state.lastEnqueue[1].id,state.row.id);
+  assert.equal(state.lastEnqueue[4].scheduleAt,date);
+  assert.equal(state.lastEnqueue[4].actorEmail,'reviewer@example.com');
+  delete state.lastEnqueue;
+  state.externalLink={metricool_id:99,state:'scheduled'};
+  assert.equal((await post('status',{status:'scheduled',scheduled_at:date})).status,409);
+  assert.equal(state.lastEnqueue,undefined);
+  assert.equal(state.forwarded,before);
+  state.externalLink=null;
+}
+console.log('PASS local status scheduling routes atomically; remote schedule stays blocked');
 
 // Explicitly rejected or needs_rework images must not pass 16-point
 // approval, scheduled publishing or immediate publish through API bypasses.
