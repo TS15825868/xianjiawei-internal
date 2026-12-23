@@ -225,6 +225,8 @@
       const context=await api('/posts/'+encodeURIComponent(id)+'/ai-quality-review',{timeout:30000});
       const fp=context.current?.content_fingerprint,history=context.historical_review||{};
       const review=(context.reviews||[])[0];
+      if(history.archive_gap_state==='archive_only')throw Error('只有歷史素材缺件。請先在「提交 AI 審核證據 → 人工歷史去重覆核」確認本版缺件，再另行授權發布。');
+      if((history.archive_gap_state==='collision_blocked'||history.archive_gap_state==='suspected_collision'))throw Error('有已知或疑似重複；請先查清楚，不能以缺件確認代替。');
       const gap=Boolean(history.may_accept_owner_gap||history.may_enter_human_review);
       if(!fp||!review?.matches_current_content||(!gap&&review.decision!=='AI_APPROVED'))throw Error('現版AI證據尚未完成，請先補證或處理真正的圖文錯誤');
       const action=immediate?'立即發布':'依既有候選時間安排發布';
@@ -274,7 +276,30 @@
         historicalFingerprint=context.current.content_fingerprint;
         historical.querySelector('[data-history-summary]').textContent=(review.may_enter_human_review?'可進入人工核准：品牌擁有者已一次性授權接受歷史缺件風險；AI 歷史去重仍為 DEFER，尚未人工核准、排程或發布。請關閉本視窗，使用原有人工核准按鈕完成16項確認。\n':'歷史缺件授權尚未符合目前版本的人工核准準備條件。\n')+review.coverage_summary;
         historical.querySelector('[data-history-evidence]').textContent=JSON.stringify({'目前資料庫碰撞':review.known_post_collisions,'現版去重證據':review.version_bound_duplicate_evidence,'品牌擁有者缺件授權（非核准）':review.owner_gap_acceptance,'人工紀錄':review.human_notes},null,2);
+        const archiveMessages={
+          collision_blocked:'發現圖文重複或相似，須先處理，不可確認缺件。',
+          suspected_collision:'已有疑似重複紀錄，須先查證，不可確認缺件。',
+          archive_only:'現版品質檢查已完成，只有歷史素材缺件。品牌擁有者可另行確認此版本，仍不會核准、排程或發布。',
+          owner_acknowledged:'已記錄本版缺件確認，去重仍為 DEFER。發布須另行正式核准。'
+        };
+        if(archiveMessages[review.archive_gap_state])historical.querySelector('[data-history-summary]').textContent=archiveMessages[review.archive_gap_state]+'\n'+review.coverage_summary;
         historyForm.hidden=!review.may_record;
+        if(review.may_acknowledge_archive_gap){
+          const acknowledge=document.createElement('button');
+          acknowledge.type='button';
+          acknowledge.className='btn';
+          acknowledge.textContent='只確認本版歷史缺件';
+          historyForm.after(acknowledge);
+          acknowledge.addEventListener('click',async()=>{
+            if(!confirm('確認這一版僅有歷史素材缺件，且目前沒有已知或疑似重複？此操作保留去重 DEFER，不核准、不排程、不發布。'))return;
+            const status=historical.querySelector('[role=status]');
+            acknowledge.disabled=true;
+            try{
+              const saved=await api('/posts/'+encodeURIComponent(id)+'/historical-review',{method:'POST',timeout:30000,body:JSON.stringify({acknowledge_archive_gap:true,content_fingerprint:historicalFingerprint,ai_review_id:review.archive_ai_review_id})});
+              status.textContent='已保存本版缺件確認 '+saved.owner_gap_acceptance.id+'。去重仍為 DEFER，若要發布請另行核准。';
+            }catch(error){status.textContent=error.message||String(error);acknowledge.disabled=false;}
+          });
+        }
         if(review.may_accept_owner_gap){
           const accept=document.createElement('button');
           accept.type='button';
