@@ -578,7 +578,17 @@ export default{async fetch(request,env,ctx){
     if(['draft','published','scheduled'].includes(body?.status)&&await activeExternalSchedule(env,id))return json({error:'此篇由Metricool管理；需Work先查證並更新／取消原UUID，再同步D1。不能只改本地狀態或冒充發布成功。'},409);
     if(body?.status==='approved'){if(clean(row.status)!=='pending_review'||row.scheduled_at||row.published_at)return json({error:'請先將未發布草稿送待審核，再進行16項人工圖文審核。'},409);if(await activeExternalSchedule(env,id))return json({error:'已有Metricool外部排程，不可重新核准'},409);try{const approval=body.accept_ai_evidence===true?await ownerAcceptsAiEvidence(env,row,body,profile):body;await saveGate(env,row,approval,profile)}catch(error){return json({error:clean(error?.message||error)},409)}const response=await app.fetch(request,env,ctx);if(!response.ok){await clearGate(env,id);return response}let metricool;try{const approved=await postRow(env,id);metricool=body.immediate_requested===true?await metricoolImmediate(env,approved,{gateState,fingerprint}):await enqueueMetricool(env,approved,{gateState,fingerprint})}catch(error){metricool={ok:false,error:clean(error?.message||error)}}const result=await response.json();return json({...result,metricool},response.status)}
     if(body?.status==='published')return json({error:'正式已發布狀態只能經由可追溯的發布回執核對，不接受單純按鈕補登。'},409);
-    if(body?.status==='scheduled'){const gate=await gateState(env,row);if(!gate.ok)return json({error:`正式發布守門：${gate.reason}`},409)}
+    if(body?.status==='scheduled'){
+      const gate=await gateState(env,row);if(!gate.ok)return json({error:`正式發布守門：${gate.reason}`},409);
+      if(await metricoolOwns(env,id)){
+        // Change only a local, never-transferred reservation. The external-ID
+        // guard above remains authoritative for remote schedules.
+        try{
+          const queued=await enqueueMetricool(env,row,{gateState,fingerprint},new Date(),{scheduleAt:body.scheduled_at??'',actorEmail:clean(profile.email)});
+          return json(queued,queued.ok?200:409);
+        }catch(error){return json({error:clean(error?.message||error),externalScheduled:false},409)}
+      }
+    }
     const response=await app.fetch(request,env,ctx);if(response.ok&&body?.status==='draft')await clearGate(env,id);return response
   }
   if(publishMatch&&request.method==='POST'){const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;const profile=await authorization.json();if(!canRegenerate(profile))return json({error:'沒有發布貼文權限'},403);const id=decodeURIComponent(publishMatch[1]),row=await postRow(env,id);if(!row)return json({error:'找不到貼文'},404);const gate=await gateState(env,row);if(!gate.ok)return json({error:`正式發布守門：${gate.reason}`},409);const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)return json({error:'正式發布守門：圖文檢查未通過',details:[...new Set(errors)]},409);if(await metricoolOwns(env,id)){const result=await metricoolImmediate(env,row,{gateState,fingerprint});return json(result,result.ok?200:503)}return app.fetch(request,env,ctx)}

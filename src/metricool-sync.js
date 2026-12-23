@@ -179,8 +179,45 @@ export function externalPublishedReservations(rows,linked=[]){
   const receipts=[...byUuid.values()];
   return {receipts,reservations:receipts.filter(e=>!linked.some(l=>String(l.uuid||'')===e.uuid||Number(l.metricool_id)===e.metricool_id))};
 }
-export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new Date(),{immediate=false}={}){
+
+// A Work reservation which has never reached Metricool may be moved locally.
+// Any remote ID, remote-shaped UUID, prior transfer/receipt, or lease requires
+// the normal external reconciliation path instead. The post and reservation
+// are changed together in one D1 batch; neither is an external schedule.
+async function rescheduleUnsentMetricool(env,row,link,gate,fp,at,now,actorEmail){
+  const conflict={ok:false,code:'mapping_changed_or_leased',error:'排程對應、核准或日期已變更；請重讀目前狀態，禁止重建外部貼文',externalScheduled:false};
+  if(!clean(actorEmail)||gate.reviewer_type!=='HUMAN'||!gate.reviewed_at||gate.reviewed_by!==row.approved_by||
+    !row.approved_at||!Number(row.image_approved)||!row.updated_at||row.published_at)return conflict;
+  const activeSql="'awaiting_work','queued','scheduled','blocked_config','awaiting_verification','published','unknown','cancel_required'";
+  const postGuard=`p.id=? AND p.status=? AND p.updated_at IS ? AND p.scheduled_at IS ? AND p.approved_by IS ? AND p.approved_at IS ? AND p.published_at IS NULL AND p.image_approved=1
+    AND EXISTS(SELECT 1 FROM social_post_review_gates g WHERE g.post_id=p.id AND g.content_fingerprint=? AND g.reviewed_by=p.approved_by AND g.reviewed_at IS ? AND g.copy_image_match=1)
+    AND NOT EXISTS(SELECT 1 FROM social_publish_deliveries d WHERE d.post_id=p.id AND (COALESCE(d.attempt_count,0)>0 OR d.last_attempt_at IS NOT NULL OR d.published_at IS NOT NULL OR TRIM(COALESCE(d.remote_id,''))<>'' OR d.status IN ('sending','retry','published','manual_required','permanent_failed')))`;
+  const postArgs=[row.id,row.status,row.updated_at,row.scheduled_at??null,row.approved_by,row.approved_at,fp,gate.reviewed_at];
+  const queueGuard=`m.post_id=? AND m.state IS ? AND m.uuid IS ? AND m.metricool_id IS NULL AND m.publication_at IS ? AND m.content_fingerprint=? AND m.updated_at IS ? AND m.lease_until IS NULL AND COALESCE(m.attempts,0)=0 AND m.last_sync_at IS NULL AND m.template_json='{}'`;
+  const queueArgs=[row.id,link.state,link.uuid,link.publication_at??null,fp,link.updated_at??null];
+  // Recheck local slot/quota at the time of the write, not only in preflight.
+  // Work still verifies the external free quota and any external-only receipts.
+  const slotGuard=`NOT EXISTS(SELECT 1 FROM social_metricool_sync other WHERE other.post_id<>p.id AND other.state IN (${activeSql}) AND date(other.publication_at,'+8 hours')=date(?,'+8 hours'))
+    AND (SELECT COUNT(*)*3 FROM social_metricool_sync other WHERE other.post_id<>p.id AND other.state IN (${activeSql}) AND strftime('%Y-%m',other.publication_at,'+8 hours')=strftime('%Y-%m',?,'+8 hours'))+?<=20`;
+  const stamp=now.toISOString(),auditId='AUD-'+crypto.randomUUID();
+  const result=await env.DB.batch([
+    env.DB.prepare(`UPDATE social_posts AS p SET status='scheduled',scheduled_at=?,updated_at=? WHERE ${postGuard}
+      AND EXISTS(SELECT 1 FROM social_metricool_sync m WHERE ${queueGuard}) AND ${slotGuard}`).bind(at,stamp,...postArgs,...queueArgs,at,at,metricoolChannels(row).length),
+    env.DB.prepare(`UPDATE social_metricool_sync AS m SET publication_at=?,state='awaiting_work',last_error='',updated_at=? WHERE ${queueGuard}
+      AND EXISTS(SELECT 1 FROM social_posts p WHERE p.id=m.post_id AND p.status='scheduled' AND p.scheduled_at=? AND p.updated_at=? AND p.approved_by IS ? AND p.approved_at IS ? AND p.published_at IS NULL)`).bind(at,stamp,...queueArgs,at,stamp,row.approved_by,row.approved_at),
+    env.DB.prepare(`INSERT INTO audit_logs(id,actor_email,action,entity_type,entity_id,before_json,after_json,ip)
+      SELECT ?,?,'未送出排程改期同步','貼文',?,?,?,''
+      WHERE EXISTS(SELECT 1 FROM social_metricool_sync WHERE post_id=? AND uuid=? AND metricool_id IS NULL AND state='awaiting_work' AND publication_at=? AND updated_at=? AND content_fingerprint=?)
+      AND EXISTS(SELECT 1 FROM social_posts WHERE id=? AND status='scheduled' AND scheduled_at=? AND updated_at=?)`).bind(auditId,actorEmail,row.id,JSON.stringify({status:row.status,scheduled_at:row.scheduled_at??null,publication_at:link.publication_at??null,uuid:link.uuid}),JSON.stringify({status:'scheduled',scheduled_at:at,publication_at:at,uuid:link.uuid,externalScheduled:false}),row.id,link.uuid,at,stamp,fp,row.id,at,stamp)
+  ]);
+  if(result.some(r=>Number(r?.meta?.changes)!==1))return conflict;
+  return{ok:true,id:row.id,status:'scheduled',scheduled_at:at,scheduledAt:at,queued:true,state:'awaiting_work',externalScheduled:false,message:'已同步貼文及待Work排程時間；尚未送入Metricool，不代表已正式排程。'};
+}
+export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new Date(),{immediate=false,scheduleAt,actorEmail}={}){
   if(!row||!['approved','scheduled'].includes(row.status))return{ok:false,error:'只有已完成有效核准、尚未發布的貼文能排程'};
+  const explicit=scheduleAt!==undefined;
+  if(explicit&&(!/^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))$/.test(clean(scheduleAt))||!Number.isFinite(Date.parse(scheduleAt))||Date.parse(scheduleAt)<=now.getTime()||immediate))
+    return{ok:false,code:'invalid_schedule_time',error:'排程時間必須為含時區且晚於目前的有效日期',externalScheduled:false};
   if(!metricoolChannels(row))return{ok:false,error:'Metricool 只接受貼文原始審核指定的 Facebook／Instagram／Threads；不允許自動增加平台或轉為 LINE OA'};
   const gate=await gateState(env,row);if(!gate.ok)return{ok:false,error:gate.reason};
   await ensureMetricoolSchema(env);
@@ -189,10 +226,14 @@ export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new D
   if(link?.state==='archived_draft')return{ok:false,error:'封存貼文的遠端草稿已確認停用；保留原UUID，不得重新排程或重建'};
   if(['published','unknown','failed','awaiting_verification','cancel_required'].includes(link?.state))return{ok:false,error:'已發布或存在未釐清結果；須先查證既有貼文，禁止重建'};
   const fp=await fingerprint(row);
+  if(explicit&&(!link||!['awaiting_work','queued','blocked_config'].includes(link.state)||link.metricool_id!=null||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(clean(link.uuid))||
+    link.lease_until!=null||Number(link.attempts||0)!==0||link.last_sync_at!=null||link.template_json!=='{}'||link.content_fingerprint!==fp))
+    return{ok:false,code:'mapping_changed_or_leased',error:'這筆排程已送出、正在處理或對應證據不完整；須先核對原UUID，不可直接改期',externalScheduled:false};
   if(link?.state==='scheduled'&&link.content_fingerprint===fp&&link.metricool_id&&link.uuid)return{ok:true,alreadyScheduled:true,metricoolId:link.metricool_id};
   if(link?.state==='scheduled'&&(!link.metricool_id||!link.uuid))return{ok:false,error:'本地標記已排程，但缺少可信的 Metricool ID／UUID，禁止視為外部排程成功'};
   if(link?.state==='scheduled')return{ok:false,error:'既有外部排程版本已變更；請先透過Work取消／更新原UUID'};
-  if(requiresDatedSchedule(row)&&!hasExplicitFutureDate(row,now))return{ok:false,error:'節慶內容需先指定符合節日的日期，禁止自動套用一般週間時段'};
+  if(requiresDatedSchedule(row)&&!explicit&&!hasExplicitFutureDate(row,now))return{ok:false,error:'節慶內容需先指定符合節日的日期，禁止自動套用一般週間時段'};
   // Existing human approval cannot authorize a second identical post created
   // after the original review. Recheck before creating a new remote UUID.
   const norm=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
@@ -211,7 +252,7 @@ export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new D
       return{ok:false,code:'external_publication_duplicate',error:'文案或圖片與已有正式外部發布回執重複；禁止重建'};
     linked=[...linked,...reservations];
   }catch(error){return{ok:false,code:'external_publication_evidence_unverified',error:'外部發布回執無法核對，禁止重複排程'};}
-  const preferred=row.scheduled_at||row.proposed_scheduled_at||link?.publication_at;
+  const preferred=explicit?new Date(Date.parse(scheduleAt)).toISOString():row.scheduled_at||row.proposed_scheduled_at||link?.publication_at;
   // Keep explicit future dates unchanged (especially holidays). For an expired
   // or absent preferred time, skip locally exhausted free-plan months rather
   // than returning a permanent quota block on the first Tuesday/Friday.
@@ -238,6 +279,7 @@ export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new D
   if(!capacity.ok)return{ok:false,code:capacity.reason,error:'Metricool 免費額度已滿或本地排程狀態無法確認；必須先由Work核對正式計數器與既有UUID',quota:capacity};
   if(!immediate&&Date.parse(preferred)>now.getTime()&&capacity.slotConflict)
     return{ok:false,code:'local_schedule_collision',error:'同一天已有排程；請先核對Metricool現有UUID與安排，避免一日多篇',quota:capacity};
+  if(explicit)return rescheduleUnsentMetricool(env,row,link,gate,fp,at,now,actorEmail);
   // A second click or connector reconciliation may change the mapping after
   // the read above. Never overwrite a newly acquired UUID, lease or receipt.
   const changed=await env.DB.prepare(`INSERT INTO social_metricool_sync(post_id,uuid,publication_at,content_fingerprint,state) VALUES(?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET publication_at=excluded.publication_at,content_fingerprint=excluded.content_fingerprint,state=excluded.state,attempts=0,last_error='',updated_at=datetime('now') WHERE ?=1 AND social_metricool_sync.state IS ? AND social_metricool_sync.uuid IS ? AND social_metricool_sync.metricool_id IS ? AND social_metricool_sync.content_fingerprint IS ? AND social_metricool_sync.publication_at IS ? AND social_metricool_sync.updated_at IS ? AND social_metricool_sync.state IN ('pending_review','blocked_context','awaiting_work','queued','blocked_config','expired') AND (social_metricool_sync.lease_until IS NULL OR datetime(social_metricool_sync.lease_until)<=datetime(?))`).bind(row.id,link?.uuid||crypto.randomUUID(),at,fp,'awaiting_work',link?1:0,link?.state??null,link?.uuid??null,link?.metricool_id??null,link?.content_fingerprint??null,link?.publication_at??null,link?.updated_at??null,now.toISOString()).run();
