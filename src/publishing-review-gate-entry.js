@@ -4,7 +4,7 @@ import {productEqualityErrors} from './product-equality-policy.js';
 import {recordAiDeferral} from './ai-review-deferral.js';
 import app from './flexible-publish-entry.js';
 import {assessAutopublishCandidate} from './ai-autopublish-policy.js';
-import { publishedPlatformReceiptHold, withPartialPublicReceiptHolds } from './external-published-receipt-holds.js';
+import { publishedPlatformReceiptHold } from './external-published-receipt-holds.js';
 import {enqueueMetricool,metricoolOwns,metricoolImmediate} from './metricool-sync.js';
 import {imageHash,recordAiReview,aiGate,ensureAiSchema} from './ai-quality-review.js';
 
@@ -379,6 +379,8 @@ export default{async fetch(request,env,ctx){
     if(!response.ok)return response;
     const body=await response.clone().json().catch(()=>null);
     if(!body||body.maintenance_readonly||body.maintenance_no_login)return response;
+    if(!Array.isArray(body)&&!Array.isArray(body.items)&&!(postMatch&&body.id))return response;
+    const {withPartialPublicReceiptHolds}=await import('./external-published-receipt-holds.js');
     let result;
     if(Array.isArray(body))result=await withPartialPublicReceiptHolds(env,body);
     else if(Array.isArray(body.items))result={...body,items:await withPartialPublicReceiptHolds(env,body.items)};
