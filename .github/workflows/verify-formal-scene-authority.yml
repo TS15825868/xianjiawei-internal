@@ -11,6 +11,14 @@ on:
       - 'tools/test-formal-media-retired-safety.mjs'
       - 'assets/js/formal-media-policy-v20260810.js'
       - '.github/workflows/verify-formal-scene-authority.yml'
+  pull_request:
+    paths:
+      - 'assets/js/formal-media-policy-v20260810.js'
+      - 'assets/js/post-regenerate-policy-v1.js'
+      - 'publishing.html'
+      - 'tools/test-formal-media-retired-safety.mjs'
+      - 'tools/test-formal-scene-authority.mjs'
+      - '.github/workflows/verify-formal-scene-authority.yml'
 
 permissions:
   contents: read
