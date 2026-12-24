@@ -193,7 +193,7 @@ async function batchAudit(request,env,ctx){
     const row=byId.get(id)||await postRow(env,id);
     const result=await auditOne(env,row,rows,history,visualById.get(id)||[]);
     const flow=classifyAiQualityFlow(row,reviewById.get(id),gapById.get(id)||[],row?await fingerprint(row):'',result.ok);
-    return {id,...result,quality_flow:flow,recommended_action:result.ok&&row&&['draft','pending_review','approved'].includes(row.status)?flow.reason:result.recommended_action};
+    return {id,...result,post_updated_at:row?.updated_at||null,post_status:row?.status||null,quality_flow:flow,recommended_action:result.ok&&row&&['draft','pending_review','approved'].includes(row.status)?flow.reason:result.recommended_action};
   })));
   return json({version:VERSION,total:items.length,problem_count:items.filter(item=>!item.ok).length,scope:all?'all':'selected',offset:all?offset:0,next_offset:all&&offset+ids.length<rows.length?offset+ids.length:null,library_total:rows.length,items});
 }
