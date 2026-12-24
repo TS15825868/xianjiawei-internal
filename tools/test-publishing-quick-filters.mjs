@@ -91,3 +91,25 @@ test('live Threads external route is labeled pending, never as verified or direc
   assert.match(summary.innerHTML,/class="platform-chip ready"[^>]*>Threads：Metricool 已連線/);
   assert.equal(window.XJWPublishingReadiness.isPublishReady(),false,'rendered verified label cannot alter independent blocking gate');
 });
+
+test('partial public receipt card uses the server reason, hides mutations and preserves viewing',()=>{
+  const document={readyState:'loading',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+  const ctx=vm.createContext({document,window:{}});
+  vm.runInContext(source+'\n;globalThis.t={card,state};',ctx);
+  const evidence={partial:true,reason:'Instagram／Threads 已讀回相同文案，Facebook 個別貼文回執及外部媒體位元尚未獨立核對。<script>alert(1)</script>'};
+  const original={id:'exact-held',title:'測試料理',copy:'家常料理',status:'pending_review',platforms:['Facebook','Instagram','Threads']};
+  for(const status of ['draft','pending_review','approved','scheduled','manual_required']){
+    const html=ctx.t.card({...original,status,partial_public_receipt_hold:evidence});
+    assert.match(html,/data-partial-public-receipt-hold="1"/);
+    assert.match(html,/data-locked="true"/);
+    assert.match(html,/外部發布回執核對中｜僅供查看/);
+    assert.match(html,/Facebook 個別貼文回執及外部媒體位元尚未獨立核對/);
+    assert.match(html,/&lt;script&gt;/);
+    assert.match(html,/data-post-view=/);
+    assert.doesNotMatch(html,/data-post-edit=|data-post-status=|data-post-schedule=|data-post-publish-now=|data-post-approve-now=|data-post-prepare-human-review=/);
+  }
+  const normal=ctx.t.card(original);
+  assert.match(normal,/data-post-edit=/);
+  assert.match(normal,/data-post-approve-now=/);
+  assert.doesNotMatch(normal,/data-partial-public-receipt-hold/);
+});

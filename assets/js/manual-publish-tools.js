@@ -114,7 +114,7 @@
   }
   function enhanceCards(){
     document.querySelectorAll('.xjw-row').forEach((card)=>{
-      const actions=card.querySelector('.xjw-actions');if(!actions||!postId(card)||!eligible(card))return;
+      const actions=card.querySelector('.xjw-actions');if(!actions||!postId(card)||!eligible(card)||card.dataset.partialPublicReceiptHold==='1')return;
       if(!actions.querySelector('[data-manual-package]')){const pack=document.createElement('button');pack.type='button';pack.className='btn small';pack.textContent='人工發布查核資料';pack.dataset.manualPackage='1';actions.appendChild(pack);}
     });
   }

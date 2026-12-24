@@ -372,6 +372,23 @@ export default{async fetch(request,env,ctx){
     return json({...body,publishingReviewGateVersion:VERSION,publishingReviewChecklistCount:REQUIRED_CHECKS.length,copyImageMatchHardGate:true,semanticSceneMatch:true,duplicateLifestyleImageGate:true,weatherReviewFreshnessHours:12,editImmediatelyInvalidatesApproval:true,freeRegenerationRoundTrip:true,draftToPendingReviewRequired:true,directDraftApprovalBlocked:true,regenerationStartEndpoint:'/api/posts/:id/regeneration-start',regenerationReadyEndpoint:'/api/posts/:id/regeneration-ready',regenerationReturnsToPendingReview:true},response.status)
   }
   const returnAiReviewMatch=path.match(/^\/api\/posts\/([^/]+)\/prepare-human-review$/),statusMatch=path.match(/^\/api\/posts\/([^/]+)\/status$/),publishMatch=path.match(/^\/api\/posts\/([^/]+)\/publish-now$/),postMatch=path.match(/^\/api\/posts\/([^/]+)$/),gateMatch=path.match(/^\/api\/posts\/([^/]+)\/review-gate$/),regenStartMatch=path.match(/^\/api\/posts\/([^/]+)\/regeneration-start$/),regenReadyMatch=path.match(/^\/api\/posts\/([^/]+)\/regeneration-ready$/);
+  // Decorate the already-authorized list/detail response, preserving all
+  // pagination, filters, statuses and headers. No D1 writes or provider calls.
+  if(request.method==='GET'&&(path==='/api/posts'||postMatch)){
+    const response=await app.fetch(request,env,ctx);
+    if(!response.ok)return response;
+    const body=await response.clone().json().catch(()=>null);
+    if(!body||body.maintenance_readonly||body.maintenance_no_login)return response;
+    if(!Array.isArray(body)&&!Array.isArray(body.items)&&!(postMatch&&body.id))return response;
+    const {withPartialPublicReceiptHolds}=await import('./external-published-receipt-holds.js');
+    let result;
+    if(Array.isArray(body))result=await withPartialPublicReceiptHolds(env,body);
+    else if(Array.isArray(body.items))result={...body,items:await withPartialPublicReceiptHolds(env,body.items)};
+    else if(postMatch&&body.id)result=(await withPartialPublicReceiptHolds(env,[body]))[0];
+    else return response;
+    const headers=new Headers(response.headers);headers.delete('content-length');headers.delete('content-encoding');headers.delete('etag');
+    return new Response(JSON.stringify(result),{status:response.status,headers});
+  }
   const historicalReviewMatch=path.match(/^\/api\/posts\/([^/]+)\/historical-review$/);
   if(historicalReviewMatch&&request.method==='POST'){
     const authorization=await authorize(request,env,ctx);
