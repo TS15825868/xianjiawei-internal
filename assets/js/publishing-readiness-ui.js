@@ -1,6 +1,6 @@
 (()=>{
   'use strict';
-  const VERSION='20261020-publishing-readiness-ui-v11-retain-platform-probe';
+  const VERSION='20261224-publishing-readiness-ui-v12-external-route';
   const MUTATION_SELECTOR='[data-add-post],[data-post-edit],[data-post-status],[data-post-schedule],[data-post-publish-now],[data-submit-post],[data-save-schedule],[data-publish-now-from-modal],[data-manual-package]';
   const PUBLISH_SELECTOR='[data-post-publish-now],[data-publish-now-from-modal]';
   let safeMode=true,publishReady=false,platformChecked=false,report=null,running=null,lastFullProbe=0,platformSummaryObserver=null,renderingPlatformSummary=false;
@@ -8,10 +8,14 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function timeoutFetch(url,ms=7000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);return fetch(url,{credentials:'same-origin',cache:'no-store',signal:controller.signal}).finally(()=>clearTimeout(timer))}
   async function readJson(response){const text=await response.text();let data={};try{data=text?JSON.parse(text):{}}catch{}return{response,data,text}}
+  function pendingExternalThreads(label,item){
+    return label==='Threads'&&item?.mode==='metricool_external'&&item?.externalScheduler==='Metricool'&&item.operational!==true&&item.ok!==true;
+  }
   function statusChip(label,item){
+    const external=pendingExternalThreads(label,item);
     const ok=item?.ok===true,manual=item?.mode==='manual'||item?.manualRequired===true,degraded=item?.degraded===true,unconfigured=item?.unconfigured===true||(item?.configured===false&&item?.operational!==true);
-    const cls=manual||degraded||unconfigured?'manual':ok?'ok':'bad';
-    const detail=manual?'人工':degraded?'備援':unconfigured?'未設定':ok?(item.latencyMs!=null?`${item.latencyMs}ms`:'已連線'):'異常';
+    const cls=external||manual||degraded||unconfigured?'manual':ok?'ok':'bad';
+    const detail=external?'Metricool 待回執':manual?'人工':degraded?'備援':unconfigured?'未設定':ok?(item.latencyMs!=null?`${item.latencyMs}ms`:'已連線'):'異常';
     const reason=item?.reason||item?.error||item?.status||(Array.isArray(item?.missing)&&item.missing.length?`缺少 ${item.missing.join('、')}`:'');
     return`<span class="readiness-chip ${cls}"${reason?` title="${esc(reason)}"`:''}><strong>${esc(label)}</strong><small>${esc(detail)}</small></span>`;
   }
@@ -21,6 +25,7 @@
     return`<div class="readiness-issue"><strong>${esc(label)}</strong><span>${esc(reason)}</span></div>`;
   }
   function platformNote(label,item){
+    if(pendingExternalThreads(label,item))return`<div class="readiness-issue readiness-note"><strong>${esc(label)}｜外部排程</strong><span>使用 Metricool；直接發布 API 未設定。此系統尚未驗證外部正式排程與發布回執，不代表平台已連線。</span></div>`;
     if(item?.degraded===true)return`<div class="readiness-issue"><strong>${esc(label)}</strong><span>官方 API 尚未完整連結，目前既有 Webhook 備援可用，不會誤判成整體中斷。</span></div>`;
     if(item?.unconfigured===true||(item?.configured===false&&item?.operational!==true))return`<div class="readiness-issue"><strong>${esc(label)}</strong><span>尚未設定正式發布連線；不影響其他已連線平台。</span></div>`;
     return'';
@@ -35,7 +40,7 @@
       const unconfigured=item.unconfigured===true||(item.configured===false&&item.operational!==true);
       const operational=item.ok===true||item.operational===true;
       const cls=operational&&!degraded?'ready':'manual';
-      const text=item.mode==='metricool_external'&&operational?'Metricool 已連線':manual?'人工發布':degraded?'Webhook 備援':unconfigured?'未設定':operational?'已連線':'連線異常';
+      const text=pendingExternalThreads(name,item)?'Metricool 外部排程｜待回執':item.mode==='metricool_external'&&operational?'Metricool 已連線':manual?'人工發布':degraded?'Webhook 備援':unconfigured?'未設定':operational?'已連線':'連線異常';
       const reason=item.reason||item.error||item.status||'';
       return`<span class="platform-chip ${cls}"${reason?` title="${esc(reason)}"`:''}>${esc(name)}：${esc(text)}</span>`;
     }).join('');
