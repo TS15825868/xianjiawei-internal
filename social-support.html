@@ -300,11 +300,13 @@ const draft = document.getElementById('reply-draft');
 const copy = document.getElementById('reply-copy');
 const note = document.getElementById('reply-note');
 const intentCards = Array.from(document.querySelectorAll('[data-reply-intent]'));
+let replyRevision=0;
 function render() {
+ replyRevision++;
  for (const card of intentCards) card.setAttribute('aria-pressed', String(card.dataset.replyIntent === intent.value));
  const result = buildSocialReply(channel.value,intent.value);
  draft.textContent = result.text || '這個情境不自動產生回覆。';
- note.textContent = result.note;
+ note.textContent = result.note + (result.text ? '' : ' 請勿貼上先前情境已複製的文字。');
  copy.disabled = !result.text;
 }
 for (const field of [channel,intent]) field.addEventListener('change',render);
@@ -315,8 +317,10 @@ for (const card of intentCards) card.addEventListener('click', () => {
 copy.addEventListener('click',async () => {
  const result = buildSocialReply(channel.value,intent.value);
  if (!result.text) return;
- try { await navigator.clipboard.writeText(result.text); note.textContent = '已複製，尚未發送。'; }
- catch { note.textContent = '未能自動複製，可手動選取上面的短稿。'; }
+ const revision=replyRevision, selectedChannel=channel.value, selectedIntent=intent.value;
+ const isCurrent=()=>revision===replyRevision&&selectedChannel===channel.value&&selectedIntent===intent.value;
+ try { await navigator.clipboard.writeText(result.text); if(isCurrent())note.textContent = result.note + ' 已複製，尚未發送。'; }
+ catch { if(isCurrent())note.textContent = result.note + ' 未能自動複製，可手動選取上面的短稿。'; }
 });
 render();
 })();

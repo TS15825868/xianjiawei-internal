@@ -16,17 +16,17 @@ function element(value='', data={}) {
   fire(type){return handlers[type]?.();}
  };
 }
-function setup(channel='facebookComment') {
+function setup(channel='facebookComment', deferred=false) {
  const fields={
   'reply-channel':element(channel),'reply-intent':element('product'),
   'reply-draft':element(),'reply-copy':element(),'reply-note':element()
  };
  const buttons=cards.map(id=>element('',{replyIntent:id}));
- let writes=[];
+ let writes=[], pending=[];
  const document={getElementById:id=>fields[id],querySelectorAll:s=>{assert.equal(s,'[data-reply-intent]');return buttons;}};
- const navigator={clipboard:{writeText:async text=>{writes.push(text);}}};
+ const navigator={clipboard:{writeText:async text=>{writes.push(text);if(deferred)await new Promise((resolve,reject)=>pending.push({resolve,reject}));}}};
  runInNewContext(script,{document,navigator});
- return {fields,buttons,writes};
+ return {fields,buttons,writes,pending};
 }
 
 test('six common cards are unique, semantically buttons and retain the complete selector',()=>{
@@ -125,4 +125,35 @@ test('switching question away then back invalidates late failure and success',as
   await fields.copy.fire('click');
   assert.deepEqual(writes,[]);
  }
+});
+
+test('late clipboard completion preserves manual-only handoff and current channel warnings',async()=>{
+ for(const reject of [false,true]) for(const id of ['refund','health','unknown','purchase']){
+  const {fields,pending,writes}=setup('facebookComment',true);
+  const started=fields['reply-copy'].fire('click');
+  assert.equal(writes.length,1);
+  fields['reply-intent'].value=id;
+  fields['reply-intent'].fire('change');
+  fields['reply-channel'].value='instagramDirect';
+  fields['reply-channel'].fire('change');
+  const expected=fields['reply-note'].textContent;
+  if(reject)pending[0].reject(Error('clipboard denied'));else pending[0].resolve();
+  await started;
+  assert.equal(fields['reply-note'].textContent,expected);
+  assert.equal(fields['reply-copy'].disabled,id!=='purchase');
+  if(id!=='purchase')assert.match(expected,/請勿貼上先前情境/);
+ }
+});
+test('same selection copy retains its review warning, and away-back invalidates late status',async()=>{
+ const {fields,pending}=setup('threadsReply',true);
+ const warning=fields['reply-note'].textContent;
+ const first=fields['reply-copy'].fire('click');
+ pending[0].resolve();await first;
+ assert.ok(fields['reply-note'].textContent.startsWith(warning));
+ assert.match(fields['reply-note'].textContent,/尚未發送/);
+ const next=fields['reply-copy'].fire('click');
+ fields['reply-intent'].value='health';fields['reply-intent'].fire('change');
+ fields['reply-intent'].value='product';fields['reply-intent'].fire('change');
+ pending[1].resolve();await next;
+ assert.equal(fields['reply-note'].textContent,warning);
 });
