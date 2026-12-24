@@ -187,3 +187,23 @@ test('presentation decorates only original ID, exact copy or conflicting stable 
  assert.ok(fallback[0].partial_public_receipt_hold);assert.ok(fallback[1].partial_public_receipt_hold);
  assert.equal(fallback[3],rows[3]);
 });
+
+test('production authenticated fast list derives hold before rendering and preserves filters/counts',async()=>{
+ const source=fs.readFileSync(new URL('../src/production-entry.js',import.meta.url),'utf8');
+ const start=source.indexOf('async function fastPostList('),end=source.indexOf('async function fastMe(',start);
+ assert.ok(start>=0&&end>start);
+ assert.match(source,/if\(request\.method==='GET'&&path==='\/api\/posts'\)return await fastPostList/);
+ const rows=[{id:PARTIAL_PUBLIC_RECEIPT_HOLDS[0].postId,status:'pending_review',copy:'edited'},{id:'normal',status:'scheduled',copy:'normal'}];
+ let authorized=false;const reads=[];
+ const env={DB:{prepare(sql){assert.equal(authorized,true);reads.push(sql);
+  const result=sql.includes('SELECT * FROM social_posts')?rows:sql.includes('GROUP BY status')?[{status:'pending_review',count:1},{status:'scheduled',count:1}]:[];
+  const q={all:async()=>({results:result}),first:async()=>({count:2})};return{...q,bind(){return q}};
+ }}};
+ const fn=new Function('verifyFastAccess','int','clean','POST_STATUSES','mapFastPost','json','FAST_API_VERSION','withPartialPublicReceiptHolds',source.slice(start,end)+'\nreturn fastPostList;');
+ const fastList=fn(async()=>{authorized=true},(v,f)=>v===null?f:Number(v),v=>String(v||''),new Set(['pending_review','scheduled']),row=>row,x=>x,'test',withPartialPublicReceiptHolds);
+ const result=await fastList({url:'https://example.invalid/api/posts?limit=5&q=料理'},env);
+ assert.equal(result.total,2);assert.equal(result.limit,5);assert.equal(result.query,'料理');
+ assert.equal(result.counts.pending_review,1);assert.equal(result.counts.scheduled,1);
+ assert.equal(result.items[0].partial_public_receipt_hold.partial,true);assert.equal(result.items[1],rows[1]);
+ assert.equal(reads.length,4);assert.ok(reads.every(sql=>/^SELECT/.test(sql)));
+});
