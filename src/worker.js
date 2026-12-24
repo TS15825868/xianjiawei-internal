@@ -1,3 +1,4 @@
+import { resolvePostImageSource } from './post-image-source.js';
 import { ensureSocialPostStatusSchema } from './social-post-schema-migration.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { publishDuePosts, publishPostById, publisherConfiguration } from './social-publisher.js';
@@ -183,7 +184,7 @@ async function createPost(request,env,profile){
   await env.DB.prepare("INSERT INTO social_posts(id,title,headline,copy,category,platforms_json,status,scheduled_at,image_url,image_alt,image_source,image_approved,image_width,image_height,image_bytes,image_quality_status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,'draft',NULL,?,?,?,0,?,?,?,?,?,?,?)").bind(post.id,post.title,post.headline,post.copy,post.category,JSON.stringify(post.platforms),post.image_url,post.image_alt,post.image_source,post.image_width,post.image_height,post.image_bytes,post.image_quality_status,profile.email,now,now).run();
   const saved=await getPost(env,post.id);await audit(env,request,profile,'新增','貼文',post.id,null,saved);return json(saved,201);
 }
-async function updatePost(request,env,profile,id){
+export async function updatePost(request,env,profile,id){
   if(!canWrite(profile,'posts'))return json({error:'沒有修改貼文權限'},403);
   const before=await getPost(env,id);if(!before)return json({error:'找不到貼文'},404);
   if(before.published_at||['published','archived','manual_required'].includes(before.status))return json({error:'已發布、封存或人工接手中的貼文不可覆寫'},409);
@@ -211,7 +212,7 @@ async function updatePost(request,env,profile,id){
     ?validatePostPlatformSelection(before.platforms)
     :validatePostPlatformSelection(body.platforms);
   if(!selection.ok)return json({error:selection.error},400);
-  const title=clean(body.title,before.title),headline=cleanMultiline(body.headline,before.headline),copy=cleanMultiline(body.copy,before.copy),category=clean(body.category,before.category),platforms=selection.platforms,imageUrl=clean(body.image_url,before.image_url),imageAlt=clean(body.image_alt,before.image_alt),imageSource=clean(body.image_source,before.image_source),imageWidth=body.image_width===undefined?before.image_width:safeInt(body.image_width),imageHeight=body.image_height===undefined?before.image_height:safeInt(body.image_height),imageBytes=body.image_bytes===undefined?before.image_bytes:safeInt(body.image_bytes),quality=imageQuality(imageWidth,imageHeight),qualityStatus=imageUrl===clean(before.image_url)
+  const title=clean(body.title,before.title),headline=cleanMultiline(body.headline,before.headline),copy=cleanMultiline(body.copy,before.copy),category=clean(body.category,before.category),platforms=selection.platforms,imageUrl=clean(body.image_url,before.image_url),imageAlt=clean(body.image_alt,before.image_alt),imageSource=resolvePostImageSource(before,body),imageWidth=body.image_width===undefined?before.image_width:safeInt(body.image_width),imageHeight=body.image_height===undefined?before.image_height:safeInt(body.image_height),imageBytes=body.image_bytes===undefined?before.image_bytes:safeInt(body.image_bytes),quality=imageQuality(imageWidth,imageHeight),qualityStatus=imageUrl===clean(before.image_url)
     ? clean(before.image_quality_status,'unknown')
     : quality.status;
   if(!title)return json({error:'貼文標題不可空白'},400);if(!platforms.length)return json({error:'請至少選擇一個發布平台'},400);
