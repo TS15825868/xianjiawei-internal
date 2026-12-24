@@ -162,5 +162,5 @@ test('Dec 22 extra mutation routes retain a hard gate, including delegation and 
  const ai=gate.slice(gate.indexOf("if(aiMatch&&request.method==='POST')"),gate.indexOf('const imageReviewMatch'));
  const status=gate.slice(gate.indexOf("if(statusMatch&&request.method==='POST')"),gate.indexOf("if(publishMatch&&request.method==='POST')"));
  const edit=gate.slice(gate.indexOf("if(postMatch&&['PUT','PATCH']"));
- for(const segment of [ai,status,edit])assert.match(segment,/partialPublishedReceiptHold\((?:row|before)\);if\(partialHold\)return json/);
+ for(const segment of [ai,status,edit])assert.match(segment,/partialHoldFor\((?:row|before)\);if\(partialHold\)return json/);
 });
