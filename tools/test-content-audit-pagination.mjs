@@ -62,3 +62,32 @@ console.log('PASS 83 posts across 21 bounded batches; complete cache; truncated 
  assert.deepEqual([reads,scans,audits],[3,3,3]);
  console.log('PASS unauthorized content-audit mutations stop before any post lookup or full-library scan; authorized audit unchanged');
 }
+
+ 
+// Reproduce a changed draft card during the full-audit cache TTL. Run the real
+// browser auditVisible and applyAudit implementations against an isolated DOM.
+{
+ const ui=fs.readFileSync(new URL('../assets/js/publishing-app-v2.js',import.meta.url),'utf8');
+ const backend=fs.readFileSync(new URL('../src/publishing-content-audit-entry.js',import.meta.url),'utf8');
+ assert.ok(ui.includes('data-audit-updated-at='));
+ assert.ok(backend.includes('post_updated_at:row?.updated_at||null,post_status:row?.status||null'));
+ let version='v1', fetches=0;
+ const card={dataset:{status:'draft',auditUpdatedAt:'v1'},pill:{textContent:'草稿'},box:{className:'xjw-ok',innerHTML:''},
+  querySelector(sel){if(sel==='[data-post-view]')return {dataset:{postView:'draft-1'}};if(sel==='.status-pill')return this.pill;if(sel==='.xjw-danger,.xjw-warning,.xjw-ok')return this.box;return null;},
+  querySelectorAll(){return []}};
+ const doc={documentElement:{dataset:{}},querySelectorAll:()=>[card],querySelector:()=>null,getElementById:()=>null};
+ const completed={state:'AI_QUALITY_COMPLETE_WITH_ACCEPTED_GAPS',quality_complete:true,reason:'現版品質已通過'};
+ const pending={state:'AI_EVIDENCE_REQUIRED',quality_complete:false,reason:'目前版本缺少AI證據'};
+ const sandbox={document:doc,console:{warn(){}},Date,Set,Number,Error,encodeURIComponent,esc:String,api:async()=>{
+  fetches++;return{items:[{id:'draft-1',ok:true,errors:[],post_status:'draft',post_updated_at:version,quality_flow:version==='v1'?completed:pending}],total:1,problem_count:0,offset:0,library_total:1,next_offset:null};
+ }};
+ vm.createContext(sandbox);
+ vm.runInContext(isolate('  function validateAudit(', '  async function submitForReview(')+';this.auditVisible=auditVisible;this.applyAudit=applyAudit;',sandbox);
+ await sandbox.auditVisible();assert.equal(card.pill.textContent,'AI審核完成（保留缺件）');assert.equal(fetches,1);
+ assert.ok(card.box.innerHTML.includes('此結果不代表已取得發布授權'));
+ version='v2';card.dataset.auditUpdatedAt='v2';card.pill.textContent='草稿';card.box.innerHTML='';
+ await sandbox.auditVisible();assert.equal(fetches,2,'changed draft must invalidate cached review');assert.equal(card.pill.textContent,'AI自動補證');
+ sandbox.applyAudit({id:'draft-1',ok:true,errors:[],post_status:'draft',post_updated_at:'v1',quality_flow:completed});
+ assert.equal(card.pill.textContent,'AI自動補證','late previous-version audit cannot repaint current card');
+ console.log('PASS old quality cache expires on edited draft and late old-version evidence cannot repaint the card');
+}

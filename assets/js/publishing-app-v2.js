@@ -193,7 +193,7 @@ function card(post){
   const partialHold=post.partial_public_receipt_hold?.partial===true?post.partial_public_receipt_hold:null;
   const locked=post.status==='published'||Boolean(partialHold);
   const readOnly=state.maintenanceReadonly||Boolean(partialHold);
-  return`<article class="card xjw-row publish-card" data-status="${esc(post.status)}" data-locked="${locked?'true':'false'}"${partialHold?' data-external-published-hold="1" data-partial-public-receipt-hold="1"':''}>
+  return`<article class="card xjw-row publish-card" data-status="${esc(post.status)}" data-audit-updated-at="${esc(post.updated_at||'')}" data-locked="${locked?'true':'false'}"${partialHold?' data-external-published-hold="1" data-partial-public-receipt-hold="1"':''}>
     <div class="xjw-row-head">
       <div><p class="eyebrow">${esc(post.category||'貼文')}</p><h3>${esc(post.title||'未命名貼文')}</h3></div>
       <span class="status-pill ${esc(aiNeedsHuman?'pending_review':post.status)}">${esc(aiNeedsHuman?'AI預審完成・發布未授權':statusLabel(post.status))}</span>
