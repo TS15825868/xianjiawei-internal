@@ -216,7 +216,8 @@ test('deployed resilient fast-list exposes hold through full-system route with o
  assert.match(config,/"main":\s*"src\/full-system-entry.js"/);
  assert.match(contentEntry,/from '\.\/publishing-only-entry.js'/);
  assert.match(source,/path==='\/api\/posts'\)\{try\{return await fastPostList/);
- assert.match(full,/\.\/.*entry\.js/);
+ assert.match(full,/import publishingApp from '\.\/publishing-content-audit-entry\.js'/);
+ assert.match(full,/await publishingApp\.fetch\(request,env,ctx\)/);
  const start=source.indexOf('function mapFastPost('),end=source.indexOf('async function fastMe(',start);
  assert.ok(start>=0&&end>start);
  const dependency="const {withPartialPublicReceiptHolds}=await import('./external-published-receipt-holds.js');";
