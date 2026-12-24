@@ -71,3 +71,39 @@ test('corrupt original primary jpg and visually unusable trial PNG are not publi
   assert.equal(p.resolveMedia('仙加味',[candidate]).action,'regenerate');
  }
 });
+
+test('only 鹿茸粉 recommendation uses the exact current-label verified official gallery image, not the superseded jar photo',()=>{
+ const p=loadPolicy();
+ const expected='https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp';
+ const old='https://ts15825868.github.io/xianjiawei/images/catalog-owner-final-v20261017/luerong-fen-main.webp';
+ const jar=p.mediaForProduct('luerong-fen');
+ assert.equal(jar.public_url,expected);assert.equal(jar.source,'current-label-verified-official-gallery-20261021');assert.equal(jar.alt,'仙加味鹿茸粉75g完整閉罐實物圖');assert.equal(jar.approved,true);assert.equal(jar.binary_ready,true);
+ assert.equal(jar.sha256,'f507493dab13b6936d9de47f789d201033bf984747e9683de58bc68f9067d634');
+ assert.deepEqual([jar.width,jar.height,jar.bytes],[1122,1402,69636]);
+ assert.equal(p.mediaForTopic({imageMode:'official_product',productIds:['luerong-fen']}).public_url,expected);
+ assert.equal(p.resolveMedia('仙加味 鹿茸粉75g',[]).candidate.public_url,expected);
+ const oldZip={id:'old-zip',public_url:old+'?v=archive',approved:true,binary_ready:true,keywords:['鹿茸粉']};
+ assert.equal(p.chooseBestCandidate('鹿茸粉',[oldZip]),null);
+ assert.equal(p.resolveMedia('鹿茸粉',[oldZip]).candidate.public_url,expected);
+ const other={...oldZip,id:'other-source',public_url:'https://example.invalid/photo/luerong-fen-main.webp'};
+ assert.equal(p.chooseBestCandidate('鹿茸粉',[other]),other,'independent source remains accessible');
+ for(const id of ['guilu-gao','guilu-drink-30','guilu-drink-180'])
+  assert.equal(p.mediaForProduct(id).public_url,'https://ts15825868.github.io/xianjiawei/images/catalog-owner-final-v20261017/'+id+'-main.webp?v=20261021-current-product-media-v4');
+ assert.ok(p.dmForProduct('luerong-fen').public_url.includes('/images/dm-final/04_luerong-fen-75g-dm.jpg'));
+ const reg=fs.readFileSync('assets/js/post-regenerate-policy-v1.js','utf8');
+ const win={fetch:async()=>{},addEventListener(){}};const doc={documentElement:{},readyState:'loading',addEventListener(){}};
+ const Observer=class{observe(){}};
+ vm.runInNewContext(reg,{window:win,document:doc,MutationObserver:Observer,console,URL});
+ assert.equal(win.XJWGenerationPolicy.officialProducts['鹿茸粉75g'],expected);
+ assert.ok(win.XJWGenerationPolicy.hardRules.includes(expected+'\n'));
+ assert.ok(win.XJWGenerationPolicy.hardRules.includes('最新核對的正式完整產品實物圖（主圖或相符實物相簿）'));
+ assert.ok(win.XJWGenerationPolicy.hardRules.includes('鹿茸粉75g採用已核對2026/10/21實物標籤的官網完整閉罐實物相簿圖，並非官網主圖'));
+ assert.ok(!win.XJWGenerationPolicy.hardRules.includes(old));
+ assert.ok(win.XJWGenerationPolicy.hardRules.includes('不得以任何生成方式重畫包裝')||win.XJWGenerationPolicy.hardRules.includes('AI絕對不得重畫'));
+ // Public canonical web mirror remains unchanged; this only updates the two ERP recommendations.
+ const mirror=JSON.parse(fs.readFileSync('assets/data/current-product-photo-authority-v20261017.json','utf8'));
+ assert.ok(mirror.mainImages['luerong-fen'].startsWith(old+'?'));
+ const html=fs.readFileSync('publishing.html','utf8');
+ assert.ok(html.includes('formal-media-policy-v20260810.js?v=20261225-luerong-gallery-v5'));
+ assert.ok(html.includes('post-regenerate-policy-v1.js?v=20261225-luerong-gallery-v2'));
+});
