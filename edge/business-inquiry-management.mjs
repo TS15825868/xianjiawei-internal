@@ -1,4 +1,5 @@
 import { businessNotificationAction, notificationControls } from "./business-inquiry-notification-management.mjs";
+import { businessInquiryCrmConfigured } from "./business-inquiry-crm.mjs";
 export const managementPath = "/api/business-inquiries";
 const statuses = ["待洽談", "洽談中", "待報價", "已報價", "合作成立", "暫緩", "未成立"];
 
@@ -33,7 +34,7 @@ export async function businessInquiryManagement(request, env, authenticate) {
                OR instr(b.details, ?) > 0 OR instr(b.category, ?) > 0)
         ORDER BY b.received_at DESC, b.id DESC LIMIT 51 OFFSET ?
       `).bind(status, status, keyword, keyword, keyword, keyword, keyword, offset).all();
-      return reply(200, { inquiries: results.slice(0, 50), nextOffset: results.length > 50 ? offset + 50 : null, notificationControls: notificationControls(env, profile), crmDeliveryEnabled: env.XJW_B2B_CRM_ENABLED === "true" });
+      return reply(200, { inquiries: results.slice(0, 50), nextOffset: results.length > 50 ? offset + 50 : null, notificationControls: notificationControls(env, profile), crmDeliveryEnabled: businessInquiryCrmConfigured(env) });
     }
     if (request.method !== "PATCH") return reply(405, { error: "method_not_allowed" });
     if (request.headers.get("origin") !== new URL(request.url).origin ||
