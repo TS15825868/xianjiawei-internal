@@ -138,7 +138,8 @@ async function fastPostList(request,env){
     counts[row.status]=count;if(row.status==='approved'){counts.ai_pending=Number(row.ai_review_waiting||0);counts.ai_approved=Number(row.ai_approved_count||0);}
   }
   counts.human_approved=Math.max(0,counts.approved-counts.ai_pending-counts.ai_approved);
-  return json({items:(rows.results||[]).map(mapFastPost),total:Number(totalRow?.count||0),limit,offset,counts,archived_count:archivedCount,total_including_archived:totalIncludingArchived,query:q,status:(POST_STATUSES.has(status)||status==='ai_pending'||status==='ai_approved'||status==='human_approved')?status:'all',fast_api:FAST_READ_VERSION});
+  const {withPartialPublicReceiptHolds}=await import('./external-published-receipt-holds.js');
+  return json({items:await withPartialPublicReceiptHolds(env,(rows.results||[]).map(mapFastPost)),total:Number(totalRow?.count||0),limit,offset,counts,archived_count:archivedCount,total_including_archived:totalIncludingArchived,query:q,status:(POST_STATUSES.has(status)||status==='ai_pending'||status==='ai_approved'||status==='human_approved')?status:'all',fast_api:FAST_READ_VERSION});
 }
 async function fastMe(request,env){const profile=await verifyResilientAccess(request,env);return json({...profile,role_label:roleLabel(profile.role),fast_api:FAST_READ_VERSION});}
 async function fastPlatformAuthorization(request,env){await verifyResilientAccess(request,env);return json({...publisherConfiguration(env),fast_api:FAST_READ_VERSION});}

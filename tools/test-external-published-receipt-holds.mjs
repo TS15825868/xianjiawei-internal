@@ -207,3 +207,38 @@ test('production authenticated fast list derives hold before rendering and prese
  assert.equal(result.items[0].partial_public_receipt_hold.partial,true);assert.equal(result.items[1],rows[1]);
  assert.equal(reads.length,4);assert.ok(reads.every(sql=>/^SELECT/.test(sql)));
 });
+
+test('deployed resilient fast-list exposes hold through full-system route with only authorized reads',async()=>{
+ const source=fs.readFileSync(new URL('../src/publishing-only-entry.js',import.meta.url),'utf8');
+ const full=fs.readFileSync(new URL('../src/full-system-entry.js',import.meta.url),'utf8');
+ const contentEntry=fs.readFileSync(new URL('../src/publishing-content-audit-entry.js',import.meta.url),'utf8');
+ const config=fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
+ assert.match(config,/"main":\s*"src\/full-system-entry.js"/);
+ assert.match(contentEntry,/from '\.\/publishing-only-entry.js'/);
+ assert.match(source,/path==='\/api\/posts'\)\{try\{return await fastPostList/);
+ assert.match(full,/import publishingApp from '\.\/publishing-content-audit-entry\.js'/);
+ assert.match(full,/await publishingApp\.fetch\(request,env,ctx\)/);
+ const start=source.indexOf('function mapFastPost('),end=source.indexOf('async function fastMe(',start);
+ assert.ok(start>=0&&end>start);
+ const dependency="const {withPartialPublicReceiptHolds}=await import('./external-published-receipt-holds.js');";
+ const exact=source.slice(start,end);
+ assert.equal(exact.split(dependency).length,2);
+ // Inject only the module boundary into executable source; use the real
+ // mapper, list implementation, and actual hold helper.
+ const fn=new Function('verifyResilientAccess','int','clean','POST_STATUSES','json','FAST_READ_VERSION','withPartialPublicReceiptHolds','withTimeout','D1_TIMEOUT_MS',exact.replace(dependency,'')+'\nreturn fastPostList;');
+ const old=PARTIAL_PUBLIC_RECEIPT_HOLDS[0];
+ const rows=[{id:old.postId,status:'pending_review',copy:'edited',platforms_json:'["Threads"]'},{id:'unaffected',status:'scheduled',copy:'other',platforms_json:'["Facebook"]'}];
+ let authorized=false;const queries=[];
+ const db={prepare(sql){assert.equal(authorized,true);queries.push(sql);
+  const result=sql.includes('FROM social_posts WHERE')&&!sql.includes('COUNT(*)')?rows:sql.includes('GROUP BY status')?[{status:'pending_review',count:1},{status:'scheduled',count:1}]:[];
+  const q={all:async()=>({results:result}),first:async()=>({count:2})};return{...q,bind(){return q}};
+ }};
+ const reader=fn(async()=>{authorized=true},(v,f)=>v===null?f:Number(v)||0,v=>String(v||'').trim(),new Set(['pending_review','scheduled']),x=>x,'2026-08-17-resilient-fast-read-v2',withPartialPublicReceiptHolds,async p=>p,1000);
+ const result=await reader({url:'https://example.invalid/api/posts?limit=5&q=料理'},{DB:db});
+ assert.equal(result.fast_api,'2026-08-17-resilient-fast-read-v2');
+ assert.equal(result.items[0].id,old.postId);assert.equal(result.items[0].partial_public_receipt_hold.partial,true);
+ assert.equal(result.items[0].status,'pending_review');assert.deepEqual(result.items[0].platforms,['Threads']);
+ assert.equal(result.items[1].id,'unaffected');assert.equal(result.items[1].status,'scheduled');assert.equal(result.items[1].partial_public_receipt_hold,undefined);
+ assert.equal(result.counts.scheduled,1);assert.equal(result.total,2);assert.equal(result.limit,5);
+ assert.equal(queries.length,4);assert.ok(queries.every(sql=>/^SELECT/.test(sql)));
+});

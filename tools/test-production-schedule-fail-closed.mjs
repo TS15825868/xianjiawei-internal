@@ -6,6 +6,8 @@ let source=fs.readFileSync(new URL('../src/production-entry.js',import.meta.url)
 const replacements=[
   ["import app,{scheduledPublicationGate} from './publishing-review-gate-entry.js';",
    "const app={scheduled:async()=>{globalThis.__scheduleSafety.forwarded++}};const scheduledPublicationGate=async()=>{if(globalThis.__scheduleSafety.failReview)throw Error('temporary review storage failure');return globalThis.__scheduleSafety.review;};"],
+  ["import { withPartialPublicReceiptHolds } from './external-published-receipt-holds.js';",
+   "const withPartialPublicReceiptHolds=async()=>{throw Error('scheduled path must not load presentation hold data')};"],
   ["import { keepLineWarm } from './flexible-publish-entry.js';",
    "const keepLineWarm=async()=>{globalThis.__scheduleSafety.lineWarmed++};"],
   ["import { createRemoteJWKSet, jwtVerify } from 'jose';",
