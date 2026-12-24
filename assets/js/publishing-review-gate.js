@@ -148,7 +148,7 @@
     const ids=cards.map(card=>card.querySelector('[data-post-view]')?.dataset?.postView||'').filter(Boolean);
     if(!ids.length)return;
     const signature=cards.map(card=>[card.querySelector('[data-post-view]')?.dataset?.postView||'',card.dataset.status||'',card.dataset.auditUpdatedAt||'',card.querySelector('h3')?.textContent||'',card.querySelector('.xjw-copy')?.textContent||'',card.querySelector('img')?.getAttribute('src')||'',card.querySelector('img')?.getAttribute('alt')||''].join('|')).join('||');
-    if(signature===lastAuditSignature&&Date.now()-lastAuditAt<60000&&cards.every(card=>['ok','blocked'].includes(card.dataset.contentAudit)))return;
+    if(signature===lastAuditSignature&&Date.now()-lastAuditAt<60000&&cards.every(card=>card.dataset.contentAudit==='ok'||card.dataset.contentAudit==='blocked'))return;
     // On a fresh scan or recreated cards, lock before the first async request.
     cards.forEach(card=>{card.dataset.contentAudit='pending';lockAuditActions(card,'圖文檢查中，請稍候');});
     try{
