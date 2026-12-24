@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/publishing-base.css?v=20260815-app-v5-full-library">
   <link rel="stylesheet" href="/assets/css/publishing-app.css?v=20260914-no-containment-v4">
   <link rel="stylesheet" href="/assets/css/publishing-performance.css?v=20260913-smooth-mobile-v2">
-  <link rel="stylesheet" href="/assets/css/publishing-readiness.css?v=20260815-app-v1">
+  <link rel="stylesheet" href="/assets/css/publishing-readiness.css?v=20261224-external-route-v12">
   <style>
     html,body{min-height:100%;background:#f7f4ed}
     .app-intro{margin:0 0 16px;padding:14px 16px;border:1px solid #ddd5c7;border-radius:14px;background:#fff}
@@ -130,13 +130,13 @@
         var mobile=!!(window.matchMedia&&window.matchMedia('(max-width:720px)').matches);
         if(mobile){
           setTimeout(function(){
-            loadScript('/assets/js/publishing-readiness-ui.js?v=20261021-audit-lock-v11').catch(function(){});
+            loadScript('/assets/js/publishing-readiness-ui.js?v=20261224-external-route-v12').catch(function(){});
             loadScript('/assets/js/manual-publish-tools.js?v=20261026-explicit-threads-v5').catch(function(){});
             loadScript('/assets/js/post-regenerate-policy-v1.js?v=20261203-contact-policy-v1').then(function(){return loadScript('/assets/js/post-regenerate-buttons.js?v=20260916-mobile-buttons-v4')}).catch(function(){});
           },900);
           return;
         }
-        var essential=['/assets/js/publishing-readiness-ui.js?v=20261021-audit-lock-v11','/assets/js/manual-publish-tools.js?v=20261026-explicit-threads-v5'];
+        var essential=['/assets/js/publishing-readiness-ui.js?v=20261224-external-route-v12','/assets/js/manual-publish-tools.js?v=20261026-explicit-threads-v5'];
         var deferred=['/assets/js/svg-candidate-rasterizer.js?v=20260818-lazy-raster-v2','/assets/js/post-regenerate-buttons.js?v=20260818-regeneration-buttons-v3','/assets/js/post-regenerate-policy-v1.js?v=20261203-contact-policy-v1','/assets/js/formal-media-policy-v20260810.js?v=20261021-current-media-v4','/assets/js/zip-media-assistant.js?v=20261021-candidate-verdict-v3','/assets/js/product-authority-guard.js?v=20260818-lazy-authority-v2','/assets/js/publishing-content-guidance-v20260814.js?v=20261130-knowledge-preview-v10'];
         var run=function(){essential.forEach(function(src,index){setTimeout(function(){loadScript(src).catch(function(){})},index*100)});setTimeout(function(){deferred.forEach(function(src,index){setTimeout(function(){loadScript(src).catch(function(){})},index*260)})},4200)};
         if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:1800});else setTimeout(run,900);
