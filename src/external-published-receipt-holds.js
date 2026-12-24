@@ -74,9 +74,48 @@ export const ALREADY_PUBLISHED_COPY_EVIDENCE=Object.freeze([{
 const normalizePublishedCopy=value=>String(value??'').normalize('NFC').replace(/\s+/gu,'').trim();
 const publishedCopyNorms=new Map(ALREADY_PUBLISHED_COPY_EVIDENCE.flatMap(record=>[record.copy,...(record.copyVariants||[])].map(copy=>[normalizePublishedCopy(copy),record])));
 const byPost=new Map(PUBLISHED_PLATFORM_RECEIPTS.map(receipt=>[receipt.postId,receipt]));
+// Read-only partial public receipt: exact official D1 copy and stable UUID
+// conflict with a prior external publication. Preserve D1 and review state.
+// IG and Threads captions were publicly read back on Dec 24. Facebook's
+// individual post and transferred image bytes have NOT been independently verified.
+export const PARTIAL_PUBLIC_RECEIPT_HOLDS=Object.freeze([Object.freeze({
+  postId:'XJW-CONV-chat-recipe-or-feel',
+  contentFingerprint:'a86c1a4d2d5312db24c8c94481d878610b0c35d59ba274510ba5d9d1cea8f2f3',
+  localMetricoolId:447390821,
+  metricoolId:472387814,
+  uuid:'4641565519081194798',
+  publishedDate:'2026-12-22',
+  proposedLocalDate:'2026-12-29T10:00:00+08:00',
+  publicUrls:Object.freeze({
+    Instagram:'https://www.instagram.com/xianjiawei.tw/p/DhO7196FLct/',
+    Threads:'https://www.threads.com/@xianjiawei.tw/post/DhO73HAiIA-'
+  }),
+  unverifiedPlatforms:Object.freeze(['Facebook']),
+  transferredMediaVerified:false,
+  copy:'仙加味小老闆在家常廚房翻開料理筆記，桌上已備好蔬菜和菇類，小鹿和小烏龜分別在一旁。準備晚餐時，先把想煮的菜和手邊的食材記下來。下一次再做同一道菜，翻回這一頁就能想起當天的搭配。'
+})]);
+// Keep this original ID held even if someone edits the draft before the
+// mapping is reconciled. Exact caption matches under a new ID and the same
+// stable UUID are also unsafe to resubmit; other posts are unaffected.
+export function partialPublishedReceiptHold(row,link){
+  const id=String(row?.id||link?.post_id||'').trim(),status=String(row?.status||'').trim();
+  if(!id||status==='published'||status==='archived')return null;
+  const uuid=String(link?.uuid??row?.uuid??row?.metricool_uuid??'').trim();
+  const copy=normalizePublishedCopy(row?.copy);
+  const partial=PARTIAL_PUBLIC_RECEIPT_HOLDS.find(record=>record.postId===id||
+    record.uuid===uuid||(copy&&normalizePublishedCopy(record.copy)===copy));
+  if(!partial)return null;
+  return{
+    id,metricoolId:partial.metricoolId,publishedDate:partial.publishedDate,
+    partial:true,verifiedPlatforms:Object.keys(partial.publicUrls),unverifiedPlatforms:partial.unverifiedPlatforms,
+    transferredMediaVerified:false,
+    reason:`這篇與 ${partial.publishedDate} 外部貼文同一原UUID或相同正文（Metricool ${partial.metricoolId}）；Instagram／Threads 已讀回相同文案，Facebook 個別貼文回執及外部媒體位元尚未獨立核對。保留舊映射與審核紀錄，禁止重新核准、排程、重製或立即發布，須先完成對帳。`
+  };
+}
 export function publishedPlatformReceiptHold(row){
   const id=String(row?.id||'').trim(),status=String(row?.status||'').trim();
   if(!id||status==='published'||status==='archived')return null;
+  const partial=partialPublishedReceiptHold(row);if(partial)return partial;
   const receipt=byPost.get(id);
   if(receipt)return{
     id,metricoolId:receipt.metricoolId,publishedDate:receipt.publishedDate,
