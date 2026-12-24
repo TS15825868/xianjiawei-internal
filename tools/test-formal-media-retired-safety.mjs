@@ -72,7 +72,7 @@ test('corrupt original primary jpg and visually unusable trial PNG are not publi
  }
 });
 
-test('only 鹿茸粉 recommendation uses the exact current-label verified official gallery image, not the superseded jar photo',()=>{
+test('鹿茸粉 recommendation and canonical mirror use the exact label-verified image, not the superseded jar photo',()=>{
  const p=loadPolicy();
  const expected='https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp';
  const old='https://ts15825868.github.io/xianjiawei/images/catalog-owner-final-v20261017/luerong-fen-main.webp';
@@ -97,13 +97,13 @@ test('only 鹿茸粉 recommendation uses the exact current-label verified offici
  assert.equal(win.XJWGenerationPolicy.officialProducts['鹿茸粉75g'],expected);
  assert.ok(win.XJWGenerationPolicy.hardRules.includes(expected+'\n'));
  assert.ok(win.XJWGenerationPolicy.hardRules.includes('最新核對的正式完整產品實物圖（主圖或相符實物相簿）'));
- assert.ok(win.XJWGenerationPolicy.hardRules.includes('鹿茸粉75g採用已核對2026/10/21實物標籤的官網完整閉罐實物相簿圖，並非官網主圖'));
+ assert.ok(win.XJWGenerationPolicy.hardRules.includes('鹿茸粉75g採用已核對2026/10/21實物標籤的官網完整閉罐實物圖（沿用已核對的原相簿檔）'));
  assert.ok(!win.XJWGenerationPolicy.hardRules.includes(old));
  assert.ok(win.XJWGenerationPolicy.hardRules.includes('不得以任何生成方式重畫包裝')||win.XJWGenerationPolicy.hardRules.includes('AI絕對不得重畫'));
- // Public canonical web mirror remains unchanged; this only updates the two ERP recommendations.
+ // The canonical web mirror uses exactly the existing label-verified image, not the former 10/17 photo.
  const mirror=JSON.parse(fs.readFileSync('assets/data/current-product-photo-authority-v20261017.json','utf8'));
- assert.ok(mirror.mainImages['luerong-fen'].startsWith(old+'?'));
+ assert.equal(mirror.mainImages['luerong-fen'],expected);
  const html=fs.readFileSync('publishing.html','utf8');
  assert.ok(html.includes('formal-media-policy-v20260810.js?v=20261225-luerong-gallery-v5'));
- assert.ok(html.includes('post-regenerate-policy-v1.js?v=20261225-luerong-gallery-v2'));
+ assert.ok(html.includes('post-regenerate-policy-v1.js?v=20261225-luerong-label-sync-v3'));
 });

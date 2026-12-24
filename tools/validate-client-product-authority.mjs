@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const source=fs.readFileSync('assets/js/product-authority-guard.js','utf8');
 const must=(ok,message)=>{if(!ok)throw new Error(message)};
@@ -44,9 +45,12 @@ must(source.includes('不得稱瓶'),'前端必須拒絕30cc瓶型退役稱呼')
 must(source.includes('龜鹿膏不設定固定早上／下午時段；食用時間可依個人使用習慣與作息時間安排。'),'前端必須移除龜鹿膏固定早上／下午時段');
 must(source.includes('龜鹿飲不設定固定白天時段'),'前端必須移除龜鹿飲固定白天時段');
 const current=JSON.parse(fs.readFileSync('assets/data/current-product-photo-authority-v20261017.json','utf8'));
+const window={addEventListener(){}};
+const document={addEventListener(){},getElementById(){return null},querySelectorAll(){return []}};
+vm.runInNewContext(source,{window,document,MutationObserver:class{observe(){}}});
 for(const id of ['guilu-gao','guilu-drink-30','guilu-drink-180','luerong-fen']){
-  const path=new URL(current.mainImages[id]).pathname.split('/xianjiawei/').pop();
-  must(source.includes("image:image('"+path+"')"),'顧客目前正式主圖必須與官網同步：'+id);
+  must(window.XJW_PRODUCT_AUTHORITY.byId.get(id)?.image===current.mainImages[id],
+    '顧客目前正式主圖必須與官網同步：'+id);
 }
 
 must(source.includes("identity:image('images/products-v3/guilu-drink-30.jpg')"),'30cc products-v3只能保留身份參考');
