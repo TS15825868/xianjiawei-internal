@@ -190,9 +190,10 @@ function renderPlatforms(){
 function card(post){
   const a=audit(post);
   const aiNeedsHuman=post.status==='approved'&&!String(post.approved_by||'').trim();
-  const locked=post.status==='published';
-  const readOnly=state.maintenanceReadonly;
-  return`<article class="card xjw-row publish-card" data-status="${esc(post.status)}" data-locked="${locked?'true':'false'}">
+  const partialHold=post.partial_public_receipt_hold?.partial===true?post.partial_public_receipt_hold:null;
+  const locked=post.status==='published'||Boolean(partialHold);
+  const readOnly=state.maintenanceReadonly||Boolean(partialHold);
+  return`<article class="card xjw-row publish-card" data-status="${esc(post.status)}" data-locked="${locked?'true':'false'}"${partialHold?' data-external-published-hold="1" data-partial-public-receipt-hold="1"':''}>
     <div class="xjw-row-head">
       <div><p class="eyebrow">${esc(post.category||'貼文')}</p><h3>${esc(post.title||'未命名貼文')}</h3></div>
       <span class="status-pill ${esc(aiNeedsHuman?'pending_review':post.status)}">${esc(aiNeedsHuman?'AI預審完成・發布未授權':statusLabel(post.status))}</span>
@@ -202,6 +203,7 @@ function card(post){
     <div class="public-copy-label">客戶實際會看到的文案</div><div class="xjw-copy">${esc(post.copy||'尚無文案')}</div>
     ${postMediaPreview(post)}
     <div class="xjw-${a.level}"><strong>內部檢查（不會發布）</strong><br>${esc(a.text)}</div>
+    ${partialHold?`<div class="xjw-warning" role="status"><strong>外部發布回執核對中｜僅供查看</strong><br>${esc(partialHold.reason)}</div>`:''}
     ${aiNeedsHuman?'<div class="xjw-warning"><strong>AI 已完成品質初審，但不是人工核准。</strong><br>原文案、圖片及預審證據已保留；品質由AI維護，對外發布仍須另行授權。</div>':''}
     <div class="xjw-actions">
       <button class="btn small" data-post-view="${esc(post.id)}">查看／發布結果</button>
@@ -272,7 +274,7 @@ function renderList(){
   if(!root||!state.listLoaded)return;
   renderQuickFilters();
   const visible=state.missingMedia?state.items.filter(post=>!hasAttachedMedia(post)):state.items;
-  const signature=JSON.stringify([state.status,state.filter,state.missingMedia,state.total,state.loadingAll,state.items.map(p=>[p.id,p.updated_at,p.status,p.image_url,hasAttachedMedia(p)])]);
+  const signature=JSON.stringify([state.status,state.filter,state.missingMedia,state.total,state.loadingAll,state.items.map(p=>[p.id,p.updated_at,p.status,p.image_url,hasAttachedMedia(p),p.partial_public_receipt_hold?.reason||''])]);
   if(root.dataset.renderSignature===signature){renderMetrics();return;}
   root.dataset.renderSignature=signature;
   const remaining=Math.max(0,state.total-state.items.length);
@@ -727,6 +729,7 @@ async function openPostView(post,button){
       <div class="xjw-meta"><span class="status-pill ${esc(p.status)}">${esc(statusLabel(p.status))}</span><span>${esc((p.platforms||[]).join('／'))}</span></div>
       ${postMediaPreview(p)}
       <h3>文案</h3><div class="xjw-copy">${esc(p.copy||'')}</div>
+      ${(p.partial_public_receipt_hold||post.partial_public_receipt_hold)?.partial===true?`<div class="xjw-warning" role="status"><strong>外部發布回執核對中（本地回執仍待確認）</strong><br>${esc((p.partial_public_receipt_hold||post.partial_public_receipt_hold).reason)}</div>`:''}
       <h3>各平台發布結果</h3>
       ${rows.length?`<div class="delivery-list">${rows.map(r=>`<div class="delivery-row"><strong>${esc(r.platform)}</strong><span>${esc(statusLabel(r.status))}</span><small>${esc(r.remote_id||r.error_text||'')}</small></div>`).join('')}</div>`:'<p class="muted">尚無發布紀錄。</p>'}
       ${p.status==='manual_required'?`<div class="xjw-warning">部分平台尚未取得可採信的發布回執。請開啟「人工發布查核資料」，到官方平台逐一確認；結果不明時不得重發，也不得直接把整篇貼文補登成已發布。</div>`:''}
