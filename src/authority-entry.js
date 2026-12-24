@@ -1,4 +1,5 @@
 import app from './entry.js';
+import { resolvePostImageSource } from './post-image-source.js';
 import { validateProductRecord, validatePostPayload } from './product-authority.js';
 
 const HEADERS={
@@ -83,7 +84,10 @@ async function validateMergedWrite(request,env){
   }
   if(postMatch){
     const id=decodeURIComponent(postMatch[1]),before=await existingPost(env,id);if(!before)return null;
-    const errors=validatePostPayload(mergeRecord(before,patch));if(errors.length)return json({error:'貼文圖文／產品資料檢查未通過',details:errors,id},400);
+    const merged=mergeRecord(before,patch);
+    // Validate the same provenance that the single-image writer will persist.
+    if(patch.media_set===undefined)merged.image_source=resolvePostImageSource(before,patch);
+    const errors=validatePostPayload(merged);if(errors.length)return json({error:'貼文圖文／產品資料檢查未通過',details:errors,id},400);
   }
   return null;
 }
