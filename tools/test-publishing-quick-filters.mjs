@@ -113,3 +113,19 @@ test('partial public receipt card uses the server reason, hides mutations and pr
   assert.match(normal,/data-post-approve-now=/);
   assert.doesNotMatch(normal,/data-partial-public-receipt-hold/);
 });
+
+test('every content-audit action is disabled directly in new card markup, while edit/view and rollback remain available',()=>{
+ const document={readyState:'loading',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const ctx=vm.createContext({document,window:{}});
+ vm.runInContext(source+'\n;globalThis.t={card,state};',ctx);
+ const base={id:'isolated',updated_at:'current',title:'測試料理',copy:'家常料理',image_url:'https://example.invalid/image.jpg',image_alt:'家常料理',platforms:['Facebook'],approved_by:'owner@example.invalid'};
+ for(const [status,count] of [['draft',1],['pending_review',3],['approved',2],['scheduled',2]]){
+  const html=ctx.t.card({...base,status});
+  assert.match(html,/data-content-audit="pending"/);
+  const buttons=[...html.matchAll(/<button[^>]*>/g)].map(x=>x[0]);
+  const gated=buttons.filter(x=>/data-post-status="(?:pending_review|approved)"|data-post-approve-now=|data-post-schedule=|data-post-publish-now=/.test(x));
+  assert.equal(gated.length,count,status);
+  for(const button of gated){assert.match(button,/\bdisabled\b/);assert.match(button,/data-content-audit-disabled="1"/);}
+  for(const button of buttons.filter(x=>/data-post-edit=|data-post-view=|data-post-status="draft"/.test(x)))assert.doesNotMatch(button,/\bdisabled\b/);
+ }
+});

@@ -96,10 +96,12 @@ function statusLabel(v=''){
 function setButtonBusy(button,text='處理中…'){
   if(!button)return()=>{};
   const old=button.textContent;
+  button.dataset.xjwActionBusy='1';
   button.disabled=true;
   button.textContent=text;
   return()=>{
-    button.disabled=false;
+    delete button.dataset.xjwActionBusy;
+    button.disabled=Boolean(button.dataset.contentAuditDisabled||button.dataset.xjwSafetyDisabled||button.dataset.xjwPlatformDisabled||button.dataset.xjwOfflineDisabled);
     button.textContent=old;
   };
 }
@@ -193,7 +195,10 @@ function card(post){
   const partialHold=post.partial_public_receipt_hold?.partial===true?post.partial_public_receipt_hold:null;
   const locked=post.status==='published'||Boolean(partialHold);
   const readOnly=state.maintenanceReadonly||Boolean(partialHold);
-  return`<article class="card xjw-row publish-card" data-status="${esc(post.status)}" data-audit-updated-at="${esc(post.updated_at||'')}" data-locked="${locked?'true':'false'}"${partialHold?' data-external-published-hold="1" data-partial-public-receipt-hold="1"':''}>
+  // These actions are not available until the independent, version-bound content audit returns.
+  const auditGate='disabled data-content-audit-disabled="1" title="圖文檢查中，請稍候"';
+  const locallyGated=auditGate+(a.level==='danger'?' data-content-audit-local-disabled="1"':'');
+  return`<article class="card xjw-row publish-card" data-status="${esc(post.status)}" data-audit-updated-at="${esc(post.updated_at||'')}" data-content-audit="pending" data-locked="${locked?'true':'false'}"${partialHold?' data-external-published-hold="1" data-partial-public-receipt-hold="1"':''}>
     <div class="xjw-row-head">
       <div><p class="eyebrow">${esc(post.category||'貼文')}</p><h3>${esc(post.title||'未命名貼文')}</h3></div>
       <span class="status-pill ${esc(aiNeedsHuman?'pending_review':post.status)}">${esc(aiNeedsHuman?'AI預審完成・發布未授權':statusLabel(post.status))}</span>
@@ -208,11 +213,11 @@ function card(post){
     <div class="xjw-actions">
       <button class="btn small" data-post-view="${esc(post.id)}">查看／發布結果</button>
       ${!readOnly&&!locked?`<button class="btn small orange" data-post-edit="${esc(post.id)}">重新編輯</button>`:''}
-      ${!readOnly&&post.status==='draft'?`<button class="btn small green" data-post-status="pending_review" data-id="${esc(post.id)}" ${a.level==='danger'?'disabled':''}>交給AI審核</button>`:''}
-      ${!readOnly&&post.status==='pending_review'?`<button class="btn small green" data-post-status="approved" data-id="${esc(post.id)}" ${a.level==='danger'?'disabled':''}>另行發布核准</button><button class="btn small green" data-post-approve-now="${esc(post.id)}" data-approval-mode="schedule">核准並排程</button><button class="btn small green" data-post-approve-now="${esc(post.id)}">立即發布</button><button class="btn small" data-post-status="draft" data-id="${esc(post.id)}">退回草稿</button>`:''}
+      ${!readOnly&&post.status==='draft'?`<button class="btn small green" data-post-status="pending_review" data-id="${esc(post.id)}" ${locallyGated}>交給AI審核</button>`:''}
+      ${!readOnly&&post.status==='pending_review'?`<button class="btn small green" data-post-status="approved" data-id="${esc(post.id)}" ${locallyGated}>另行發布核准</button><button class="btn small green" data-post-approve-now="${esc(post.id)}" data-approval-mode="schedule" ${auditGate}>核准並排程</button><button class="btn small green" data-post-approve-now="${esc(post.id)}" ${auditGate}>立即發布</button><button class="btn small" data-post-status="draft" data-id="${esc(post.id)}">退回草稿</button>`:''}
       ${!readOnly&&aiNeedsHuman?`<button class="btn small orange" data-post-prepare-human-review="${esc(post.id)}">返回AI品質流程</button>`:''}
-      ${!readOnly&&post.status==='approved'&&!aiNeedsHuman?`<button class="btn small orange" data-post-schedule="${esc(post.id)}">安排時間</button><button class="btn small green" data-post-publish-now="${esc(post.id)}">立即發布</button>`:''}
-      ${!readOnly&&post.status==='scheduled'?`<button class="btn small orange" data-post-schedule="${esc(post.id)}">修改時間</button><button class="btn small" data-post-status="draft" data-id="${esc(post.id)}">取消排程</button><button class="btn small green" data-post-publish-now="${esc(post.id)}">立即發布</button>`:''}
+      ${!readOnly&&post.status==='approved'&&!aiNeedsHuman?`<button class="btn small orange" data-post-schedule="${esc(post.id)}" ${auditGate}>安排時間</button><button class="btn small green" data-post-publish-now="${esc(post.id)}" ${auditGate}>立即發布</button>`:''}
+      ${!readOnly&&post.status==='scheduled'?`<button class="btn small orange" data-post-schedule="${esc(post.id)}" ${auditGate}>修改時間</button><button class="btn small" data-post-status="draft" data-id="${esc(post.id)}">取消排程</button><button class="btn small green" data-post-publish-now="${esc(post.id)}" ${auditGate}>立即發布</button>`:''}
       ${post.status==='manual_required'?`<button class="btn small" data-post-deliveries="${esc(post.id)}">查看各平台狀態</button>`:''}
     </div>
   </article>`;
@@ -237,7 +242,7 @@ function markBrokenImages(root){
         const actions=card.querySelector('.xjw-actions');
         card.insertBefore(note,actions||null);
       }
-      card.querySelectorAll('[data-post-status="approved"],[data-post-publish-now],[data-post-approve-now],[data-post-schedule]').forEach(button=>{button.disabled=true;});
+      card.querySelectorAll('[data-post-status="approved"],[data-post-publish-now],[data-post-approve-now],[data-post-schedule]').forEach(button=>{button.dataset.contentAuditDisabled='1';button.disabled=true;});
     };
     img.addEventListener('error',fail,{once:true});
     img.addEventListener('load',()=>{if(img.naturalWidth<2)fail();},{once:true});
@@ -871,15 +876,16 @@ function bind(){
       return;
     }
     const status=e.target.closest('[data-post-status]');
-    if(status&&!status.disabled){changeStatus(status.dataset.id,status.dataset.postStatus,status);return;}
+    if(status&&!status.disabled&&!status.dataset.contentAuditDisabled){changeStatus(status.dataset.id,status.dataset.postStatus,status);return;}
     const schedule=e.target.closest('[data-post-schedule]');
     if(schedule){
+      if(schedule.disabled||schedule.dataset.contentAuditDisabled)return;
       const post=state.items.find(p=>p.id===schedule.dataset.postSchedule);
       if(post)openSchedule(post);
       return;
     }
     const publish=e.target.closest('[data-post-publish-now]');
-    if(publish){publishNow(publish.dataset.postPublishNow,publish);}
+    if(publish&&!publish.disabled&&!publish.dataset.contentAuditDisabled){publishNow(publish.dataset.postPublishNow,publish);}
   });
 
   const search=debounce(()=>{

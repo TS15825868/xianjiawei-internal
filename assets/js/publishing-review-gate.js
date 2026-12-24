@@ -48,6 +48,19 @@
     chip.className=`readiness-chip ${problem?'bad':'ok'}`;
     chip.innerHTML=`<strong>全庫圖文完整檢查</strong><small>${problem?`${problem}／${total} 篇需修正`:`${total} 篇自動檢查通過`}</small>`;
   }
+  const AUDIT_ACTIONS='[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now],[data-post-approve-now]';
+  function lockAuditActions(card,message){
+    card.querySelectorAll(AUDIT_ACTIONS).forEach(button=>{
+      if(button.dataset.contentAuditDisabled!=='1'){
+        button.dataset.contentAuditDisabled='1';
+        button.dataset.contentAuditOriginalTitle=button.title||'';
+      }
+      button.disabled=true;button.title=message;
+    });
+  }
+  function restoreAction(button){
+    button.disabled=Boolean(button.dataset.contentAuditDisabled||button.dataset.xjwSafetyDisabled||button.dataset.xjwPlatformDisabled||button.dataset.xjwOfflineDisabled||button.dataset.xjwActionBusy);
+  }
   function applyAudit(item){
     const card=cardFor(item.id);if(!card||!matchesCardVersion(item,card))return;
     const errors=Array.isArray(item.errors)?item.errors:[];
@@ -59,7 +72,7 @@
       if(pill&&card.dataset.status!=='scheduled'&&card.dataset.status!=='published'){
         pill.textContent=flow.quality_complete?(flow.state==='AI_QUALITY_COMPLETE_WITH_ACCEPTED_GAPS'?'AI審核完成（保留缺件）':'AI審核完成'):(flow.state==='AI_REPAIR_REQUIRED'?'AI自動修復':'AI自動補證');
       }
-      if(flow.quality_complete)card.querySelectorAll('[data-post-status="approved"]').forEach(button=>{button.textContent='另行發布核准';button.title='品質審核已完成；此按鈕僅供另行取得正式發布授權，並非例行品質待審。'});
+      if(flow.quality_complete)card.querySelectorAll('[data-post-status="approved"]').forEach(button=>{button.textContent='另行發布核准';const title='品質審核已完成；此按鈕僅供另行取得正式發布授權，並非例行品質待審。';if(button.dataset.contentAuditDisabled==='1')button.dataset.contentAuditOriginalTitle=title;else button.title=title});
     }
     const externalHold=item.publication_reconciliation_required===true||card.dataset.partialPublicReceiptHold==='1';
     card.dataset.externalPublishedHold=externalHold?'1':'0';
@@ -77,22 +90,19 @@
       box.className=flow.quality_complete?'xjw-ok':'xjw-warning';
       box.innerHTML='<strong>'+esc(flow.quality_complete?'AI自動品質審核完成':'AI自動審核處理中')+'</strong><br>'+esc(flow.reason)+'；品質證據與發布授權分開判斷，此結果不代表已取得發布授權。';
     }
-    card.querySelectorAll('[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now],[data-post-approve-now]').forEach(button=>{
-      if(item.ok){
-        if(button.dataset.contentAuditDisabled==='1'){
-          button.disabled=Boolean(button.dataset.xjwSafetyDisabled||button.dataset.xjwPlatformDisabled||button.dataset.xjwOfflineDisabled);
-          button.title=button.dataset.contentAuditOriginalTitle||'';
-          delete button.dataset.contentAuditDisabled;
-          delete button.dataset.contentAuditOriginalTitle;
-        }
-        return;
+    if(!item.ok||externalHold||card.dataset.imageBroken==='true'){
+      lockAuditActions(card,externalHold?'外部發布回執核對中，暫不可操作':card.dataset.imageBroken==='true'?'圖片載入失敗，暫不可審核或發布':'圖文完整檢查未通過：'+errors.join('；'));
+      return;
+    }
+    card.querySelectorAll(AUDIT_ACTIONS).forEach(button=>{
+      // A server content pass cannot erase a local image/card defect or other guard.
+      if(button.dataset.contentAuditLocalDisabled==='1'){button.title='本卡基本圖文檢查尚未通過；請先修正。';return;}
+      if(button.dataset.contentAuditDisabled==='1'){
+        delete button.dataset.contentAuditDisabled;
+        button.title=button.dataset.contentAuditOriginalTitle||'';
+        delete button.dataset.contentAuditOriginalTitle;
+        restoreAction(button);
       }
-      if(button.dataset.contentAuditDisabled!=='1'){
-        button.dataset.contentAuditDisabled='1';
-        button.dataset.contentAuditOriginalTitle=button.title||'';
-      }
-      button.disabled=true;
-      if(button.dataset.contentAuditDisabled==='1')button.title='圖文完整檢查未通過：'+errors.join('；');
     });
   }
   async function auditIds(ids){
@@ -138,7 +148,9 @@
     const ids=cards.map(card=>card.querySelector('[data-post-view]')?.dataset?.postView||'').filter(Boolean);
     if(!ids.length)return;
     const signature=cards.map(card=>[card.querySelector('[data-post-view]')?.dataset?.postView||'',card.dataset.status||'',card.dataset.auditUpdatedAt||'',card.querySelector('h3')?.textContent||'',card.querySelector('.xjw-copy')?.textContent||'',card.querySelector('img')?.getAttribute('src')||'',card.querySelector('img')?.getAttribute('alt')||''].join('|')).join('||');
-    if(signature===lastAuditSignature&&Date.now()-lastAuditAt<60000)return;
+    if(signature===lastAuditSignature&&Date.now()-lastAuditAt<60000&&cards.every(card=>['ok','blocked'].includes(card.dataset.contentAudit)))return;
+    // On a fresh scan or recreated cards, lock before the first async request.
+    cards.forEach(card=>{card.dataset.contentAudit='pending';lockAuditActions(card,'圖文檢查中，請稍候');});
     try{
       let allResult=await fullAudit();
       const matchesVisible=()=>ids.every(id=>matchesCardVersion(allResult.items.find(item=>item.id===id),cardFor(id)));
@@ -172,21 +184,18 @@
       if(warning)warning.textContent='圖文檢查暫時無法完成，請重新整理後再審核或發布';
       cards.forEach(card=>{
         card.dataset.contentAudit='blocked';
-        card.querySelectorAll('[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now],[data-post-approve-now]').forEach(button=>{
-          if(button.dataset.contentAuditDisabled!=='1'){button.dataset.contentAuditDisabled='1';button.dataset.contentAuditOriginalTitle=button.title||''}button.disabled=true;
-          button.title='圖文檢查尚未完成，請重新整理後重試';
-        });
+        lockAuditActions(card,'圖文檢查尚未完成，請重新整理後重試');
       });
     }
   }
   async function submitForReview(button){
     const id=cardId(button);if(!id){toast('找不到貼文ID，請重新整理',true);return}
-    button.disabled=true;const old=button.textContent;button.textContent='送審中…';
+    button.dataset.xjwActionBusy='1';button.disabled=true;const old=button.textContent;button.textContent='送審中…';
     try{
       await api(`/posts/${encodeURIComponent(id)}/status`,{method:'POST',body:JSON.stringify({status:'pending_review'})});
       toast('已交給AI審核；由自動化任務檢查、補證及修復，不需要逐篇人工品質審核。');
       document.querySelector('[data-refresh]')?.click();
-    }catch(error){button.disabled=false;button.textContent=old;toast(error.message||String(error),true)}
+    }catch(error){delete button.dataset.xjwActionBusy;restoreAction(button);button.textContent=old;toast(error.message||String(error),true)}
   }
   function render(post){
     const root=document.getElementById('modalRoot');if(!root)return;
@@ -199,11 +208,11 @@
   }
   async function openReview(button){
     const id=cardId(button);if(!id){toast('找不到貼文ID，請重新整理',true);return}
-    button.disabled=true;const old=button.textContent;button.textContent='載入審核…';
+    button.dataset.xjwActionBusy='1';button.disabled=true;const old=button.textContent;button.textContent='載入審核…';
     try{
       const audit=await auditIds([id]);const item=(audit.items||[])[0];if(item&&!item.ok)throw new Error('圖文完整檢查未通過：'+(item.errors||[]).join('；'));
       const post=await api(`/posts/${encodeURIComponent(id)}`);render(post)
-    }catch(error){toast(error.message||String(error),true)}finally{button.disabled=false;button.textContent=old}
+    }catch(error){toast(error.message||String(error),true)}finally{delete button.dataset.xjwActionBusy;restoreAction(button);button.textContent=old}
   }
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-post-prepare-human-review]');
@@ -217,18 +226,18 @@
   },true);
   document.addEventListener('click',event=>{
     const submit=event.target.closest('[data-post-status="pending_review"]');
-    if(submit&&!submit.disabled){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();submitForReview(submit);return}
+    if(submit&&!submit.disabled&&!submit.dataset.contentAuditDisabled){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();submitForReview(submit);return}
     const button=event.target.closest('[data-post-status="approved"]');
-    if(!button||button.disabled)return;
+    if(!button||button.disabled||button.dataset.contentAuditDisabled)return;
     event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();openReview(button);
   },true);
   // One explicit owner action; the server revalidates the version and evidence.
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-post-approve-now]');
-    if(!button||button.disabled||maintenanceReadonly())return;
+    if(!button||button.disabled||button.dataset.contentAuditDisabled||maintenanceReadonly())return;
     event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
     const id=button.dataset.postApproveNow,old=button.textContent,immediate=button.dataset.approvalMode!=='schedule';
-    button.disabled=true;button.textContent='核對現版授權…';
+    button.dataset.xjwActionBusy='1';button.disabled=true;button.textContent='核對現版授權…';
     try{
       const audit=await auditIds([id]);
       if(!audit.items[0]?.ok)throw Error('圖文完整檢查未通過：'+(audit.items[0]?.errors||[]).join('；'));
@@ -248,7 +257,7 @@
       else toast(result.metricool.message||(immediate?'立即發布已移交；尚待正式平台回執':'排程已移交；尚待正式平台確認'));
       document.querySelector('[data-refresh]')?.click();
     }catch(error){toast(error.message||String(error),true)}
-    finally{button.disabled=false;button.textContent=old}
+    finally{delete button.dataset.xjwActionBusy;restoreAction(button);button.textContent=old}
   },true);
   // Keep AI evidence submission separate from human checklist attestations.
   async function openAiEvidence(button){
@@ -411,7 +420,7 @@
       button.dataset.postStatus='pending_review';delete button.dataset.reviewGateReady;button.textContent='交給AI審核';button.title='進入AI品質流程；草稿不能直接取得發布核准。';
     });
     document.querySelectorAll('.publish-card[data-status="pending_review"] [data-post-status="approved"]').forEach(button=>{
-      if(button.dataset.reviewGateReady)return;button.dataset.reviewGateReady='1';button.textContent='另行發布核准';button.title='此操作是獨立的正式發布授權；日常品質檢查由AI自動化任務負責。';
+      if(button.dataset.reviewGateReady)return;button.dataset.reviewGateReady='1';button.textContent='另行發布核准';const title='此操作是獨立的正式發布授權；日常品質檢查由AI自動化任務負責。';if(button.dataset.contentAuditDisabled==='1')button.dataset.contentAuditOriginalTitle=title;else button.title=title;
     });
   }
   document.addEventListener('xjw-publishing-list-rendered',()=>scheduleAudit(160));

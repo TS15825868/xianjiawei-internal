@@ -91,3 +91,43 @@ console.log('PASS 83 posts across 21 bounded batches; complete cache; truncated 
  assert.equal(card.pill.textContent,'AI自動補證','late previous-version audit cannot repaint current card');
  console.log('PASS old quality cache expires on edited draft and late old-version evidence cannot repaint the card');
 }
+
+// A fresh DOM may reuse exactly the same card signature; audit success is
+// version-bound, not proof that the new controls were already opened.
+{
+ let active,mode='hold',pendingResolve,fetches=0,stamp='v1';
+ const makeCard=(version='v1')=>{
+  const actions=Array.from({length:5},()=>({dataset:{contentAuditDisabled:'1'},disabled:true,title:'圖文檢查中'}));
+  return {dataset:{status:'pending_review',auditUpdatedAt:version,contentAudit:'pending'},actions,
+   querySelector(sel){if(sel==='[data-post-view]')return{dataset:{postView:'r'}};return null;},
+   querySelectorAll(sel){return sel.includes('[data-post-approve-now]')?actions:[];}};
+ };
+ active=makeCard();
+ const response=(ok=true,version=stamp)=>({items:[{id:'r',ok,errors:ok?[]:['不合格'],post_status:'pending_review',post_updated_at:version}],total:1,problem_count:ok?0:1,offset:0,library_total:1,next_offset:null});
+ const doc={documentElement:{dataset:{}},querySelectorAll:()=>[active],querySelector:()=>null,getElementById:()=>null};
+ const sandbox={document:doc,console:{warn(){}},Date,Set,Number,Error,encodeURIComponent,esc:String,api:async()=>{
+  fetches++;
+  if(mode==='hold')return new Promise(resolve=>{pendingResolve=resolve;});
+  if(mode==='fail')throw Error('HTTP 503');
+  return response();
+ }};
+ vm.createContext(sandbox);
+ vm.runInContext(isolate('  function validateAudit(', '  async function submitForReview(')+';this.auditVisible=auditVisible;this.applyAudit=applyAudit;',sandbox);
+ const first=sandbox.auditVisible();assert.equal(active.dataset.contentAudit,'pending');
+ assert.ok(active.actions.every(b=>b.disabled&&b.dataset.contentAuditDisabled==='1'));
+ mode='normal';pendingResolve(response());await first;
+ assert.equal(active.dataset.contentAudit,'ok');assert.ok(active.actions.every(b=>!b.disabled&&!b.dataset.contentAuditDisabled));
+ // Same-signature replacement must unlock from matching cached audit, not skip forever.
+ active=makeCard();active.actions[0].dataset.xjwSafetyDisabled='1';active.actions[1].dataset.xjwPlatformDisabled='1';active.actions[2].dataset.xjwActionBusy='1';active.actions[3].dataset.contentAuditLocalDisabled='1';
+ await sandbox.auditVisible();assert.equal(fetches,1,'matching complete cache can validate new DOM without additional requests');
+ assert.deepEqual(active.actions.map(b=>b.disabled),[true,true,true,true,false]);
+ // Changed version clears old cache; server failure locks every action.
+ stamp='v2';active=makeCard('v2');mode='fail';await sandbox.auditVisible();
+ assert.equal(active.dataset.contentAudit,'blocked');assert.ok(active.actions.every(b=>b.disabled));
+ sandbox.applyAudit(response(true,'v1').items[0]);assert.ok(active.actions.every(b=>b.disabled),'old-version result cannot unlock');
+ mode='normal';await sandbox.auditVisible();assert.ok(active.actions.every(b=>!b.disabled),'current-version retry recovers');
+ active.dataset.imageBroken='true';sandbox.applyAudit(response(true,'v2').items[0]);assert.ok(active.actions.every(b=>b.disabled),'broken-image marker cannot be erased by an audit pass');
+ delete active.dataset.imageBroken;sandbox.applyAudit({...response(true,'v2').items[0],publication_reconciliation_required:true});
+ assert.ok(active.actions.every(b=>b.disabled),'external receipt hold cannot be erased by an audit pass');
+ console.log('PASS initial lock, deferred response, current version cache/re-render, 503, stale version, recovery, local and independent safety locks');
+}

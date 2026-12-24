@@ -6,6 +6,10 @@ on:
       - 'assets/js/publishing-app-v2.js'
       - 'tools/test-ordered-post-media.mjs'
       - 'tools/test-post-image-source.mjs'
+      - 'tools/test-content-audit-pagination.mjs'
+      - 'tools/test-publishing-quick-filters.mjs'
+      - 'assets/js/publishing-review-gate.js'
+      - 'assets/js/publishing-readiness-ui.js'
       - '.github/workflows/ordered-carousel-test.yml'
   workflow_dispatch:
 permissions:
@@ -29,5 +33,6 @@ jobs:
           node --check src/social-publisher.js
           node --check assets/js/publishing-app-v2.js
       - run: node --test tools/test-ordered-post-media.mjs tools/test-post-image-source.mjs
+      - run: node tools/test-content-audit-pagination.mjs && node --test tools/test-publishing-quick-filters.mjs
       - run: node --test tools/test-carousel-package-import.mjs
       - run: node --test tools/test-metricool-human-review.mjs tools/test-ai-image-fetch.mjs tools/test-original-image-review.mjs tools/test-post-platform-selection.mjs
