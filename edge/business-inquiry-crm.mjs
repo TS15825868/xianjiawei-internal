@@ -77,13 +77,18 @@ export async function probeBusinessInquiryCrm(env, {transport=fetch, now=Date.no
     ack.targetProof!==expected||typeof ack.enabled!=='boolean')return {verified:false,error:'invalid_ack'};
   return {verified:true,receiverEnabled:ack.enabled};
 }
+// Local configuration only: this does not establish remote receiver readiness or receipt.
+export function businessInquiryCrmConfigured(env) {
+  return env.XJW_B2B_CRM_ENABLED === 'true' && env.XJW_B2B_INTAKE_ENABLED === 'true' &&
+    !!safeEndpoint(env.XJW_B2B_CRM_URL) && typeof env.XJW_B2B_CRM_SECRET === 'string' &&
+    env.XJW_B2B_CRM_SECRET.length >= 32 && typeof env.XJW_B2B_CRM_TARGET_PROOF === 'string' &&
+    /^[a-f0-9]{64}$/.test(env.XJW_B2B_CRM_TARGET_PROOF) && !!env.DB;
+}
 export async function deliverBusinessInquiryCrm(env, {transport=fetch, now=Date.now, limit=3}={}) {
+  if(!businessInquiryCrmConfigured(env)) return {enabled:false,processed:0};
   const endpoint=safeEndpoint(env.XJW_B2B_CRM_URL);
   const secret=env.XJW_B2B_CRM_SECRET;
   const targetProof=env.XJW_B2B_CRM_TARGET_PROOF;
-  if(env.XJW_B2B_CRM_ENABLED !== 'true' || env.XJW_B2B_INTAKE_ENABLED !== 'true' ||
-     !endpoint || typeof secret !== 'string' || secret.length < 32 ||
-     typeof targetProof !== 'string' || !/^[a-f0-9]{64}$/.test(targetProof) || !env.DB) return {enabled:false,processed:0};
   const db=env.DB;
   const at=now();
   // Exhausted interrupted attempts must not remain permanently marked sending.
