@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {publishedPlatformReceiptHold,PUBLISHED_PLATFORM_RECEIPTS} from '../src/external-published-receipt-holds.js';
+import {publishedPlatformReceiptHold,PUBLISHED_PLATFORM_RECEIPTS,partialPublishedReceiptHold,PARTIAL_PUBLIC_RECEIPT_HOLDS} from '../src/external-published-receipt-holds.js';
+import {enqueueMetricool,metricoolImmediate,syncMetricool} from '../src/metricool-sync.js';
 import {buildPlan} from './build-post-image-rework-queue.mjs';
 import {duplicatePostErrors} from '../src/publishing-review-gate-entry.js';
 test('real remote receipts hold two pre-published D1 drafts without modifying any row',()=>{
@@ -93,4 +94,73 @@ test('Dec 1 Qing Shan procession external receipts hold both exact provider capt
  }
  assert.equal(publishedPlatformReceiptHold({id:'different',status:'draft',copy:'仙加味在萬華分享傳統飲食文化。'}),null);
  for(const status of ['published','archived'])assert.equal(publishedPlatformReceiptHold({id:'historical',status,copy}),null);
+});
+
+test('Dec 22 exact public IG/Threads receipt holds old ID, exact copy, and conflicting stable UUID without asserting all platforms or media',()=>{
+ const evidence=PARTIAL_PUBLIC_RECEIPT_HOLDS[0];
+ assert.equal(evidence.postId,'XJW-CONV-chat-recipe-or-feel');
+ assert.equal(evidence.contentFingerprint,'a86c1a4d2d5312db24c8c94481d878610b0c35d59ba274510ba5d9d1cea8f2f3');
+ assert.equal(evidence.uuid,'4641565519081194798');
+ assert.equal(evidence.localMetricoolId,447390821);
+ assert.equal(evidence.metricoolId,472387814);
+ assert.equal(evidence.proposedLocalDate,'2026-12-29T10:00:00+08:00');
+ const old={id:evidence.postId,status:'pending_review',copy:evidence.copy,scheduled_at:null,published_at:null,approved_by:null,image_approved:0};
+ const snapshot=JSON.stringify(old);
+ for(const status of ['draft','pending_review','approved','scheduled','manual_required']){
+   for(const row of [{...old,status},{...old,status,copy:'edited original ID'},{id:'new-exact-copy',status,copy:evidence.copy+' '},{id:'new-mapping',status,uuid:evidence.uuid}]){
+     const hold=publishedPlatformReceiptHold(row);
+     assert.equal(hold.partial,true);
+     assert.equal(hold.metricoolId,472387814);
+     assert.deepEqual(hold.verifiedPlatforms,['Instagram','Threads']);
+     assert.deepEqual(hold.unverifiedPlatforms,['Facebook']);
+     assert.equal(hold.transferredMediaVerified,false);
+     assert.match(hold.reason,/Facebook 個別貼文回執及外部媒體位元尚未獨立核對/);
+     assert.match(hold.reason,/禁止重新核准、排程、重製或立即發布/);
+     assert.doesNotMatch(hold.reason,/三平台.*正式公開/);
+   }
+ }
+ assert.equal(JSON.stringify(old),snapshot);
+ assert.equal(publishedPlatformReceiptHold({id:'other-topic',status:'draft',copy:'今天我們一起看看家常料理筆記。'}),null);
+ assert.equal(publishedPlatformReceiptHold({...old,status:'published'}),null);
+ assert.equal(publishedPlatformReceiptHold({...old,status:'archived'}),null);
+ assert.ok(partialPublishedReceiptHold({id:'different',status:'approved',copy:'another copy'},{uuid:evidence.uuid}));
+ assert.ok(partialPublishedReceiptHold(null,{post_id:evidence.postId,uuid:evidence.uuid}));
+});
+
+test('Dec 22 held row rejects direct Metricool enqueue/immediate without DB or gate changes',async()=>{
+ const evidence=PARTIAL_PUBLIC_RECEIPT_HOLDS[0],row={id:evidence.postId,status:'approved'};
+ const forbidden=()=>{throw Error('No DB or gate mutation permitted')};
+ const env={DB:{prepare:forbidden}},checks={gateState:forbidden,fingerprint:forbidden};
+ for(const result of [await enqueueMetricool(env,row,checks),await metricoolImmediate(env,row,checks)]){
+   assert.equal(result.ok,false);
+   assert.equal(result.code,'external_partial_public_receipt_hold');
+   assert.equal(result.externalScheduled,false);
+ }
+});
+test('Dec 22 cron preserves existing old mapped row without retry or cancellation',async()=>{
+ const evidence=PARTIAL_PUBLIC_RECEIPT_HOLDS[0];
+ const oldLink={post_id:evidence.postId,metricool_id:evidence.localMetricoolId,uuid:evidence.uuid,
+   state:'awaiting_work',publication_at:evidence.proposedLocalDate,content_fingerprint:evidence.contentFingerprint};
+ const saved=JSON.stringify(oldLink),queries=[];
+ const env={DB:{prepare(sql){
+   queries.push(sql);
+   if(sql.startsWith('CREATE TABLE IF NOT EXISTS'))return{run:async()=>({meta:{changes:0}})};
+   if(sql.includes('WHERE setting_key='))return{first:async()=>({setting_value:'20261013-eight-recovery'})};
+   if(sql.includes('LEFT JOIN social_metricool_sync'))return{all:async()=>({results:[]})};
+   if(sql.includes("state IN ('awaiting_work','queued','blocked_config','scheduled','expired')"))return{all:async()=>({results:[oldLink]})};
+   throw Error('Unexpected data read/write: '+sql);
+ }}};
+ const guard=(...args)=>{throw Error('held mapping must not be reviewed or queued')};
+ const result=await syncMetricool(env,{gateState:guard,fingerprint:guard},new Date('2026-12-30T02:00:00Z'));
+ assert.equal(result.ok,true);assert.equal(result.externalRequests,0);assert.equal(JSON.stringify(oldLink),saved);
+ assert.ok(!queries.some(sql=>/^(?:UPDATE|INSERT|DELETE)/i.test(sql)));
+});
+test('Dec 22 extra mutation routes retain a hard gate, including delegation and edits',()=>{
+ const gate=fs.readFileSync(new URL('../src/publishing-review-gate-entry.js',import.meta.url),'utf8');
+ assert.match(gate,/partialHold&&request\.method==='POST'\)return json\(\{error:partialHold\.reason/);
+ assert.match(gate,/authorization_current:false,blocker:partialHold\.reason/);
+ const ai=gate.slice(gate.indexOf("if(aiMatch&&request.method==='POST')"),gate.indexOf('const imageReviewMatch'));
+ const status=gate.slice(gate.indexOf("if(statusMatch&&request.method==='POST')"),gate.indexOf("if(publishMatch&&request.method==='POST')"));
+ const edit=gate.slice(gate.indexOf("if(postMatch&&['PUT','PATCH']"));
+ for(const segment of [ai,status,edit])assert.match(segment,/partialHoldFor\((?:row|before)\);if\(partialHold\)return json/);
 });

@@ -1,5 +1,6 @@
 // Free plan: Work's official connector transfers approved posts. Workers never
 // invoke Metricool's paid API or a browser session. External results need evidence.
+import { partialPublishedReceiptHold } from './external-published-receipt-holds.js';
 const BRAND='6889683';
 const clean=x=>String(x??'').trim();
 export function requiresDatedSchedule(row){return /(元旦|除夕|元宵|春節|過年|走春|農曆年|中秋|端午|聖誕|冬至)/.test([row?.title,row?.headline,row?.category,row?.copy].join(' '))}
@@ -214,6 +215,7 @@ async function rescheduleUnsentMetricool(env,row,link,gate,fp,at,now,actorEmail)
   return{ok:true,id:row.id,status:'scheduled',scheduled_at:at,scheduledAt:at,queued:true,state:'awaiting_work',externalScheduled:false,message:'已同步貼文及待Work排程時間；尚未送入Metricool，不代表已正式排程。'};
 }
 export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new Date(),{immediate=false,scheduleAt,actorEmail}={}){
+  const partialHold=partialPublishedReceiptHold(row);if(partialHold)return{ok:false,code:'external_partial_public_receipt_hold',error:partialHold.reason,externalScheduled:false};
   if(!row||!['approved','scheduled'].includes(row.status))return{ok:false,error:'只有已完成有效核准、尚未發布的貼文能排程'};
   const explicit=scheduleAt!==undefined;
   if(explicit&&(!/^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))$/.test(clean(scheduleAt))||!Number.isFinite(Date.parse(scheduleAt))||Date.parse(scheduleAt)<=now.getTime()||immediate))
@@ -222,6 +224,7 @@ export async function enqueueMetricool(env,row,{gateState,fingerprint},now=new D
   const gate=await gateState(env,row);if(!gate.ok)return{ok:false,error:gate.reason};
   await ensureMetricoolSchema(env);
   const link=await env.DB.prepare('SELECT * FROM social_metricool_sync WHERE post_id=?').bind(row.id).first();
+  const mappingHold=partialPublishedReceiptHold(row,link);if(mappingHold)return{ok:false,code:'external_partial_public_receipt_hold',error:mappingHold.reason,externalScheduled:false};
   // A verified archived remote draft is retained by UUID but cannot be requeued.
   if(link?.state==='archived_draft')return{ok:false,error:'封存貼文的遠端草稿已確認停用；保留原UUID，不得重新排程或重建'};
   if(['published','unknown','failed','awaiting_verification','cancel_required'].includes(link?.state))return{ok:false,error:'已發布或存在未釐清結果；須先查證既有貼文，禁止重建'};
@@ -298,6 +301,9 @@ export async function syncMetricool(env,checks,now=new Date()){
   }
   const result=await env.DB.prepare("SELECT * FROM social_metricool_sync WHERE state IN ('awaiting_work','queued','blocked_config','scheduled','expired') ORDER BY publication_at LIMIT 100").all();
   for(const link of result.results||[]){
+    // A partial public receipt is a reconciliation hold, not a cancellation,
+    // new queue entry, or assertion of success. Preserve its original mapping.
+    if(partialPublishedReceiptHold(null,link))continue;
     let state=link.state,error='';
     const at=Date.parse(link.publication_at);
     // An external UUID past its target time might already be public. Reconcile
@@ -327,6 +333,7 @@ export async function syncMetricool(env,checks,now=new Date()){
   return{ok:true,mode:'free_work_handoff',externalRequests:0,checked:(result.results||[]).length,approvedErrors};
 }
 export async function metricoolImmediate(env,row,checks){
+  const partialHold=partialPublishedReceiptHold(row);if(partialHold)return{ok:false,code:'external_partial_public_receipt_hold',error:partialHold.reason,externalScheduled:false};
   if(!['approved','scheduled'].includes(row?.status))return{ok:false,error:'已發布、未核准或異常的貼文不可重複立即發布'};
   const gate=await checks.gateState(env,row);if(!gate.ok)return{ok:false,error:gate.reason};
   const queued=await enqueueMetricool(env,row,checks,new Date(),{immediate:true});if(!queued.ok)return queued;
