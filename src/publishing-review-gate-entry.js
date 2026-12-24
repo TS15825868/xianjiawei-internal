@@ -4,7 +4,7 @@ import {productEqualityErrors} from './product-equality-policy.js';
 import {recordAiDeferral} from './ai-review-deferral.js';
 import app from './flexible-publish-entry.js';
 import {assessAutopublishCandidate} from './ai-autopublish-policy.js';
-import { publishedPlatformReceiptHold, partialPublishedReceiptHold } from './external-published-receipt-holds.js';
+import { publishedPlatformReceiptHold } from './external-published-receipt-holds.js';
 import {enqueueMetricool,metricoolOwns,metricoolImmediate} from './metricool-sync.js';
 import {imageHash,recordAiReview,aiGate,ensureAiSchema} from './ai-quality-review.js';
 
@@ -50,6 +50,7 @@ const SCENE_GROUPS=Object.freeze([
 const HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-xianjiawei-publishing-review-gate':VERSION};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:HEADERS});
 const clean=value=>String(value??'').trim();
+const partialHoldFor=row=>{const hold=publishedPlatformReceiptHold(row);return hold?.partial===true?hold:null};
 let schemaPromise=null;
 
 async function authorize(request,env,ctx){const url=new URL('/api/me',request.url);return app.fetch(new Request(url,{method:'GET',headers:request.headers}),env,ctx)}
@@ -414,7 +415,7 @@ export default{async fetch(request,env,ctx){
     if(!['owner','admin'].includes(clean(profile?.role)))return json({error:'僅正式管理者可操作委任發布'},403);
     const id=decodeURIComponent(delegatedMatch[1]),row=await postRow(env,id);
     if(!row)return json({error:'找不到貼文'},404);
-    const partialHold=partialPublishedReceiptHold(row);
+    const partialHold=partialHoldFor(row);
     if(partialHold&&request.method==='POST')return json({error:partialHold.reason,requires_platform_reconciliation:true,auto_schedule:false,auto_publish:false},409);
     try{
       const {readDelegatedGrant,prepareDelegatedGrant,assessDelegatedPublication}=await import('./ai-delegated-publication.js');
@@ -528,7 +529,7 @@ export default{async fetch(request,env,ctx){
   if(aiMatch&&request.method==='POST'){
     const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;
     const profile=await authorization.json(),id=decodeURIComponent(aiMatch[1]),row=await postRow(env,id);if(!row)return json({error:'找不到貼文'},404);
-    const partialHold=partialPublishedReceiptHold(row);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);
+    const partialHold=partialHoldFor(row);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);
     try{
       const proof=await readBody(request);
       if(proof.requested_decision==='reject'){const {recordAiRejection}=await import('./ai-review-rejection.js');return json(await recordAiRejection(env,row,proof,profile,{fingerprint,ensureAiSchema,imageHash}));}
@@ -560,7 +561,7 @@ export default{async fetch(request,env,ctx){
     const id=decodeURIComponent(returnAiReviewMatch[1]);
     const row=await postRow(env,id);
     if(!row)return json({error:'找不到貼文'},404);
-    const partialHold=partialPublishedReceiptHold(row);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);
+    const partialHold=partialHoldFor(row);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);
     if(clean(row.status)!=='approved'||clean(row.approved_by)||row.scheduled_at||row.published_at)
       return json({error:'此篇不符合 AI 預審待人工確認條件，未修改資料'},409);
     if(await activeExternalSchedule(env,id))
@@ -579,7 +580,7 @@ export default{async fetch(request,env,ctx){
   }
   if(statusMatch&&request.method==='POST'){
     const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;const profile=await authorization.json();if(!canRegenerate(profile))return json({error:'沒有貼文審核權限'},403);const id=decodeURIComponent(statusMatch[1]),body=await readBody(request),row=await postRow(env,id);if(!row)return json({error:'找不到貼文'},404);
-    const partialHold=partialPublishedReceiptHold(row);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);
+    const partialHold=partialHoldFor(row);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);
     if((row.published_at||['published','archived'].includes(clean(row.status)))&&body?.status)return json({error:'已發布或封存貼文不可改變狀態；需保留發布紀錄'},409);if(body?.status==='pending_review')return submitForReview(request,env,profile,id,row);
     if(['draft','published','scheduled'].includes(body?.status)&&await activeExternalSchedule(env,id))return json({error:'此篇由Metricool管理；需Work先查證並更新／取消原UUID，再同步D1。不能只改本地狀態或冒充發布成功。'},409);
     if(body?.status==='approved'){if(clean(row.status)!=='pending_review'||row.scheduled_at||row.published_at)return json({error:'請先將未發布草稿送待審核，再進行16項人工圖文審核。'},409);if(await activeExternalSchedule(env,id))return json({error:'已有Metricool外部排程，不可重新核准'},409);try{const approval=body.accept_ai_evidence===true?await ownerAcceptsAiEvidence(env,row,body,profile):body;await saveGate(env,row,approval,profile)}catch(error){return json({error:clean(error?.message||error)},409)}const response=await app.fetch(request,env,ctx);if(!response.ok){await clearGate(env,id);return response}let metricool;try{const approved=await postRow(env,id);metricool=body.immediate_requested===true?await metricoolImmediate(env,approved,{gateState,fingerprint}):await enqueueMetricool(env,approved,{gateState,fingerprint})}catch(error){metricool={ok:false,error:clean(error?.message||error)}}const result=await response.json();return json({...result,metricool},response.status)}
@@ -598,7 +599,7 @@ export default{async fetch(request,env,ctx){
     const response=await app.fetch(request,env,ctx);if(response.ok&&body?.status==='draft')await clearGate(env,id);return response
   }
   if(publishMatch&&request.method==='POST'){const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;const profile=await authorization.json();if(!canRegenerate(profile))return json({error:'沒有發布貼文權限'},403);const id=decodeURIComponent(publishMatch[1]),row=await postRow(env,id);if(!row)return json({error:'找不到貼文'},404);const gate=await gateState(env,row);if(!gate.ok)return json({error:`正式發布守門：${gate.reason}`},409);const errors=productMatchErrors(row);errors.push(...await duplicatePostErrors(env,row));if(errors.length)return json({error:'正式發布守門：圖文檢查未通過',details:[...new Set(errors)]},409);if(await metricoolOwns(env,id)){const result=await metricoolImmediate(env,row,{gateState,fingerprint});return json(result,result.ok?200:503)}return app.fetch(request,env,ctx)}
-  if(postMatch&&['PUT','PATCH'].includes(request.method)){const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;const profile=await authorization.json();if(!canRegenerate(profile))return json({error:'沒有修改貼文權限'},403);const id=decodeURIComponent(postMatch[1]);const before=await postRow(env,id);if(!before)return json({error:'找不到貼文'},404);const partialHold=partialPublishedReceiptHold(before);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);if(before.published_at||['published','archived','manual_required'].includes(clean(before.status)))return json({error:'已發布、封存或人工發布接手中的貼文不能直接編輯；請保留原發布紀錄'},409);if(await activeExternalSchedule(env,id))return json({error:'此篇已有Metricool外部排程；請先透過Work將原UUID退為草稿並同步，再修改圖文。'},409);const response=await app.fetch(request,env,ctx);if(response.ok)await invalidateEditedPost(env,id,before);return response}
+  if(postMatch&&['PUT','PATCH'].includes(request.method)){const authorization=await authorize(request,env,ctx);if(!authorization.ok)return authorization;const profile=await authorization.json();if(!canRegenerate(profile))return json({error:'沒有修改貼文權限'},403);const id=decodeURIComponent(postMatch[1]);const before=await postRow(env,id);if(!before)return json({error:'找不到貼文'},404);const partialHold=partialHoldFor(before);if(partialHold)return json({error:partialHold.reason,requires_platform_reconciliation:true},409);if(before.published_at||['published','archived','manual_required'].includes(clean(before.status)))return json({error:'已發布、封存或人工發布接手中的貼文不能直接編輯；請保留原發布紀錄'},409);if(await activeExternalSchedule(env,id))return json({error:'此篇已有Metricool外部排程；請先透過Work將原UUID退為草稿並同步，再修改圖文。'},409);const response=await app.fetch(request,env,ctx);if(response.ok)await invalidateEditedPost(env,id,before);return response}
   return app.fetch(request,env,ctx)
 },async scheduled(controller,env,ctx){if(typeof app.scheduled==='function')return app.scheduled(controller,env,ctx)}};
 
