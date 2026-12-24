@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {probePublisherConnections} from '../src/platform-connection-probe.js';
 import {probePlatforms,blockingPlatformFailures} from '../src/system-readiness.js';
 
@@ -106,4 +108,37 @@ test('Google successful account list verifies the configured account only',async
  assert.equal(google.connected,true);
  assert.equal(google.operational,true);
  assert.equal(google.status,'connected');
+});
+
+test('live Threads external route is labeled pending, never as verified or direct-connected',async()=>{
+  const readinessSource=readFileSync(new URL('../assets/js/publishing-readiness-ui.js',import.meta.url),'utf8');
+  const root={dataset:{},innerHTML:'',querySelectorAll:()=>[],append(){}};
+  const summary={dataset:{},innerHTML:''};
+  const external={mode:'metricool_external',externalScheduler:'Metricool',directConfigured:false,configured:false,connected:null,verified:false,operational:false,unconfigured:true,verificationRequired:true,reason:'尚未核對遠端發布回執'};
+  const externalBefore=JSON.stringify(external);
+  const fixture={ok:true,worker:{ok:true},d1:{ok:true},access:{ok:true},login:{ok:true},platformProbe:{platforms:{Threads:external,Instagram:{configured:true,degraded:true,operational:true},'Google 商家':{configured:false,unconfigured:true,operational:false},Facebook:{configured:true,operational:true,ok:true}}},blockingPlatformFailures:['Threads']};
+  const document={readyState:'loading',documentElement:{dataset:{}},querySelector:s=>s==='#readinessSummary'?root:s==='#platformSummary'?summary:null,querySelectorAll:()=>[],addEventListener(){},dispatchEvent(){}};
+  const window={};
+  const context=vm.createContext({document,window,AbortController,fetch:async url=>({ok:true,text:async()=>JSON.stringify(url.includes('readiness')?fixture:{ok:true})}),setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,queueMicrotask,MutationObserver:class{observe(){}},CustomEvent:class{}});
+  vm.runInContext(readinessSource,context);
+  await window.XJWPublishingReadiness.runBlocking({full:true});
+  assert.match(root.innerHTML,/Threads<\/strong><small>Metricool 待回執/);
+  assert.match(root.innerHTML,/直接發布 API 未設定/);
+  assert.match(root.innerHTML,/尚未驗證外部正式排程與發布回執/);
+  assert.match(summary.innerHTML,/class="platform-chip manual"[^>]*>Threads：Metricool 外部排程｜待回執/);
+  assert.doesNotMatch(summary.innerHTML,/Threads：未設定|Threads：Metricool 已連線/);
+  assert.match(summary.innerHTML,/Instagram：Webhook 備援/);
+  assert.match(summary.innerHTML,/Google 商家：未設定/);
+  assert.match(summary.innerHTML,/Facebook：已連線/);
+  assert.equal(window.XJWPublishingReadiness.isPublishReady(),false,'existing blocking gate remains active');
+  assert.equal(JSON.stringify(fixture.platformProbe.platforms.Threads),externalBefore);
+  // Do not infer an external route from an unrelated unconfigured item.
+  fixture.platformProbe.platforms.Threads={mode:'unconfigured',configured:false,operational:false,unconfigured:true};
+  await window.XJWPublishingReadiness.runBlocking({full:true});
+  assert.match(summary.innerHTML,/Threads：未設定/);
+  // Preserve the existing verified state when probe evidence explicitly marks it operational.
+  fixture.platformProbe.platforms.Threads={...external,operational:true,ok:true,externalSchedulerLiveVerified:true,unconfigured:false};
+  await window.XJWPublishingReadiness.runBlocking({full:true});
+  assert.match(summary.innerHTML,/class="platform-chip ready"[^>]*>Threads：Metricool 已連線/);
+  assert.equal(window.XJWPublishingReadiness.isPublishReady(),false,'rendered verified label cannot alter independent blocking gate');
 });
