@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {publishedPlatformReceiptHold,PUBLISHED_PLATFORM_RECEIPTS,partialPublishedReceiptHold,PARTIAL_PUBLIC_RECEIPT_HOLDS} from '../src/external-published-receipt-holds.js';
+import {publishedPlatformReceiptHold,PUBLISHED_PLATFORM_RECEIPTS,partialPublishedReceiptHold,PARTIAL_PUBLIC_RECEIPT_HOLDS,withPartialPublicReceiptHolds} from '../src/external-published-receipt-holds.js';
 import {enqueueMetricool,metricoolImmediate,syncMetricool} from '../src/metricool-sync.js';
 import {buildPlan} from './build-post-image-rework-queue.mjs';
 import {duplicatePostErrors} from '../src/publishing-review-gate-entry.js';
@@ -163,4 +163,27 @@ test('Dec 22 extra mutation routes retain a hard gate, including delegation and 
  const status=gate.slice(gate.indexOf("if(statusMatch&&request.method==='POST')"),gate.indexOf("if(publishMatch&&request.method==='POST')"));
  const edit=gate.slice(gate.indexOf("if(postMatch&&['PUT','PATCH']"));
  for(const segment of [ai,status,edit])assert.match(segment,/partialHoldFor\((?:row|before)\);if\(partialHold\)return json/);
+});
+
+test('presentation decorates only original ID, exact copy or conflicting stable UUID, without row or DB writes',async()=>{
+ const e=PARTIAL_PUBLIC_RECEIPT_HOLDS[0];
+ const rows=[{id:e.postId,status:'pending_review',copy:'edited'}, {id:'clone',status:'draft',copy:e.copy},
+ {id:'same-uuid',status:'scheduled',copy:'different'}, {id:'not-held',status:'scheduled',copy:'different'},
+ {id:'historical',status:'published',copy:e.copy}];
+ const saved=JSON.stringify(rows),reads=[];
+ const env={DB:{prepare(sql){reads.push(sql);assert.match(sql,/^SELECT post_id,uuid .* WHERE uuid IN /);return{bind(...args){assert.deepEqual(args,[e.uuid]);return{all:async()=>({results:[{post_id:'same-uuid',uuid:e.uuid}]})}}}}}};
+ const result=await withPartialPublicReceiptHolds(env,rows);
+ assert.equal(reads.length,1);
+ assert.equal(JSON.stringify(rows),saved);
+ for(const row of result.slice(0,3)){
+  assert.equal(row.partial_public_receipt_hold.partial,true);
+  assert.deepEqual(row.partial_public_receipt_hold.verifiedPlatforms,['Instagram','Threads']);
+  assert.deepEqual(row.partial_public_receipt_hold.unverifiedPlatforms,['Facebook']);
+  assert.equal(row.partial_public_receipt_hold.transferredMediaVerified,false);
+ }
+ assert.equal(result[3],rows[3]);assert.equal(result[4],rows[4]);
+ assert.equal(result[2].status,'scheduled');
+ const fallback=await withPartialPublicReceiptHolds({DB:{prepare(){throw Error('no legacy table')}}},rows);
+ assert.ok(fallback[0].partial_public_receipt_hold);assert.ok(fallback[1].partial_public_receipt_hold);
+ assert.equal(fallback[3],rows[3]);
 });
