@@ -5,7 +5,8 @@ import {readFileSync} from 'node:fs';
 import {createHmac,createHash} from 'node:crypto';
 import vm from 'node:vm';
 import {businessInquirySchema,storeBusinessInquiry} from './business-inquiries.mjs';
-import {businessInquiryCrmSchema,deliverBusinessInquiryCrm,probeBusinessInquiryCrm} from './business-inquiry-crm.mjs';
+import {businessInquiryCrmSchema,businessInquiryCrmConfigured,deliverBusinessInquiryCrm,probeBusinessInquiryCrm} from './business-inquiry-crm.mjs';
+import {businessInquiryManagement} from './business-inquiry-management.mjs';
 const secret='isolated-crm-key-not-a-real-secret-123456';
 const scope='xjw-b2b-crm-v2';
 const endpoint='https://script.google.com/macros/s/isolated_test/exec';
@@ -152,4 +153,32 @@ test('delivery binds the approved target on every write; missing or mismatched t
   await deliverBusinessInquiryCrm(env,{transport:async()=>Response.json({ok:true,id:other.id,version:scope,duplicate:false})});
   const missingProof=await DB.prepare('SELECT state,last_error FROM business_inquiry_crm_delivery WHERE inquiry_id=?').bind(other.id).first();
   assert.equal(missingProof.state,'retry');assert.equal(missingProof.last_error,'invalid_ack');
+});
+
+test('management CRM indicator matches sender configuration without contacting external receiver',async t=>{
+  const {DB,data,env,sqlite}=fixture(t);
+  await storeBusinessInquiry(DB,data);
+  const cases=[
+    [{},true],
+    [{XJW_B2B_CRM_URL:undefined},false],
+    [{XJW_B2B_CRM_URL:'https://untrusted.invalid/macros/s/test/exec'},false],
+    [{XJW_B2B_CRM_URL:endpoint+'?unexpected=1'},false],
+    [{XJW_B2B_CRM_SECRET:'short'},false],
+    [{XJW_B2B_CRM_TARGET_PROOF:undefined},false],
+    [{XJW_B2B_CRM_TARGET_PROOF:'malformed'},false],
+    [{XJW_B2B_CRM_ENABLED:'false'},false],
+  ];
+  for(const [overrides,expected] of cases){
+    const candidate={...env,...overrides};
+    const response=await businessInquiryManagement(new Request('https://crm.test/api/business-inquiries'),candidate,async()=>({role:'owner'}));
+    assert.equal(response.status,200);
+    const body=await response.json();
+    assert.equal(body.crmDeliveryEnabled,expected);
+    assert.equal(businessInquiryCrmConfigured(candidate),expected);
+    assert.equal(body.inquiries[0].crm_delivery_state,'queued');
+    if(!expected) assert.deepEqual(await deliverBusinessInquiryCrm(candidate,{transport:()=>{throw Error('must not contact remote recipient')}}),{enabled:false,processed:0});
+  }
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM business_inquiry_crm_delivery').get().n,0);
+  assert.equal(businessInquiryCrmConfigured({...env,XJW_B2B_INTAKE_ENABLED:'false'}),false);
+  assert.equal(businessInquiryCrmConfigured({...env,DB:undefined}),false);
 });
