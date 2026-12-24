@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {publishedPlatformReceiptHold,PUBLISHED_PLATFORM_RECEIPTS,partialPublishedReceiptHold,PARTIAL_PUBLIC_RECEIPT_HOLDS,withPartialPublicReceiptHolds} from '../src/external-published-receipt-holds.js';
+import {publishedPlatformReceiptHold,PUBLISHED_PLATFORM_RECEIPTS,partialPublishedReceiptHold,PARTIAL_PUBLIC_RECEIPT_HOLDS,withPartialPublicReceiptHolds,UPCOMING_SCHEDULE_MAPPING_HOLDS,upcomingScheduleMappingHold} from '../src/external-published-receipt-holds.js';
 import {enqueueMetricool,metricoolImmediate,syncMetricool} from '../src/metricool-sync.js';
 import {buildPlan} from './build-post-image-rework-queue.mjs';
 import {duplicatePostErrors} from '../src/publishing-review-gate-entry.js';
@@ -241,4 +241,55 @@ test('deployed resilient fast-list exposes hold through full-system route with o
  assert.equal(result.items[1].id,'unaffected');assert.equal(result.items[1].status,'scheduled');assert.equal(result.items[1].partial_public_receipt_hold,undefined);
  assert.equal(result.counts.scheduled,1);assert.equal(result.total,2);assert.equal(result.limit,5);
  assert.equal(queries.length,4);assert.ok(queries.every(sql=>/^SELECT/.test(sql)));
+});
+
+test('exact stale December 25 and January 1 local drafts hold without claiming published or blocking unrelated rows',async()=>{
+ assert.equal(UPCOMING_SCHEDULE_MAPPING_HOLDS.length,2);
+ const expected=[['XJW-CONV-chat-small-things-work',445764835,472848301,'4946143609391040391'],['XJW-FEST-2027-newyear-breakfast',395780595,472848195,'-4666029736018688758']];
+ for(const [record,e] of UPCOMING_SCHEDULE_MAPPING_HOLDS.map((r,i)=>[r,expected[i]])){
+  assert.deepEqual([record.postId,record.localMetricoolId,record.metricoolId,record.uuid],e);
+  const row={id:record.postId,status:'draft',copy:'unrelated historical wording',scheduled_at:null,published_at:null};
+  const original=JSON.stringify(row);
+  for(const status of ['draft','pending_review','approved','scheduled','manual_required']){
+   const held=publishedPlatformReceiptHold({...row,status});
+   assert.equal(held.kind,'external_schedule_mapping');
+   assert.equal(held.partial,true);
+   assert.equal(held.publishedVerified,false);
+   assert.equal(held.publishedDate,undefined);
+   assert.deepEqual(held.verifiedPlatforms,[]);
+   assert.equal(held.scheduledAt,record.scheduledAt);
+   assert.match(held.reason,/目前尚未核實發布結果/);
+   assert.match(held.reason,/不重核准、不重製、不改期、不重發/);
+  }
+  assert.equal(publishedPlatformReceiptHold({...row,status:'published'}),null);
+  assert.equal(publishedPlatformReceiptHold({...row,status:'archived'}),null);
+  assert.equal(upcomingScheduleMappingHold({...row,id:'another-post',uuid:record.uuid}),null);
+  assert.equal(partialPublishedReceiptHold({...row,id:'legitimate-other-post',uuid:record.uuid},{uuid:record.uuid,metricool_id:record.metricoolId}),null);
+  assert.ok(partialPublishedReceiptHold(null,{post_id:record.postId,uuid:record.uuid,metricool_id:record.localMetricoolId}));
+  const guard=()=>{throw Error('held stale candidate must not be queued')};
+  const env={DB:{prepare:guard}},checks={gateState:guard,fingerprint:guard};
+  for(const result of [await enqueueMetricool(env,{...row,status:'approved'},checks),await metricoolImmediate(env,{...row,status:'approved'},checks)]){
+   assert.equal(result.ok,false);assert.equal(result.externalScheduled,false);
+  }
+  const [presented,other]=await withPartialPublicReceiptHolds({},[row,{...row,id:'normal'}]);
+  assert.equal(presented.partial_public_receipt_hold.kind,'external_schedule_mapping');
+  assert.equal(other.partial_public_receipt_hold,undefined);
+  assert.equal(JSON.stringify(row),original);
+ }
+});
+test('cron leaves only exact two stale schedule mappings untouched even after their local time',async()=>{
+ const links=UPCOMING_SCHEDULE_MAPPING_HOLDS.map(record=>({post_id:record.postId,metricool_id:record.localMetricoolId,uuid:record.uuid,state:'awaiting_work',publication_at:record.scheduledAt}));
+ const saved=JSON.stringify(links),queries=[];
+ const env={DB:{prepare(sql){
+   queries.push(sql);
+   if(sql.startsWith('CREATE TABLE IF NOT EXISTS'))return{run:async()=>({meta:{changes:0}})};
+   if(sql.includes('WHERE setting_key='))return{first:async()=>({setting_value:'20261013-eight-recovery'})};
+   if(sql.includes('LEFT JOIN social_metricool_sync'))return{all:async()=>({results:[]})};
+   if(sql.includes("state IN ('awaiting_work','queued','blocked_config','scheduled','expired')"))return{all:async()=>({results:links})};
+   throw Error('Unexpected data read/write: '+sql);
+ }}};
+ const guard=()=>{throw Error('held mapping must not be reviewed or queued')};
+ const result=await syncMetricool(env,{gateState:guard,fingerprint:guard},new Date('2027-03-10T02:00:00Z'));
+ assert.equal(result.ok,true);assert.equal(result.externalRequests,0);assert.equal(JSON.stringify(links),saved);
+ assert.ok(!queries.some(sql=>/^(?:UPDATE|INSERT|DELETE)/i.test(sql)));
 });
