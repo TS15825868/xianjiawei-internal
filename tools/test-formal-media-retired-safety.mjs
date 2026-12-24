@@ -96,6 +96,8 @@ test('only 鹿茸粉 recommendation uses the exact current-label verified offici
  vm.runInNewContext(reg,{window:win,document:doc,MutationObserver:Observer,console,URL});
  assert.equal(win.XJWGenerationPolicy.officialProducts['鹿茸粉75g'],expected);
  assert.ok(win.XJWGenerationPolicy.hardRules.includes(expected+'\n'));
+ assert.ok(win.XJWGenerationPolicy.hardRules.includes('最新核對的正式完整產品實物圖（主圖或相符實物相簿）'));
+ assert.ok(win.XJWGenerationPolicy.hardRules.includes('鹿茸粉75g採用已核對2026/10/21實物標籤的官網完整閉罐實物相簿圖，並非官網主圖'));
  assert.ok(!win.XJWGenerationPolicy.hardRules.includes(old));
  assert.ok(win.XJWGenerationPolicy.hardRules.includes('不得以任何生成方式重畫包裝')||win.XJWGenerationPolicy.hardRules.includes('AI絕對不得重畫'));
  // Public canonical web mirror remains unchanged; this only updates the two ERP recommendations.
