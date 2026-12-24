@@ -60,7 +60,7 @@
       }
       if(flow.quality_complete)card.querySelectorAll('[data-post-status="approved"]').forEach(button=>{button.textContent='另行發布核准';button.title='品質審核已完成；此按鈕僅供另行取得正式發布授權，並非例行品質待審。'});
     }
-    const externalHold=item.publication_reconciliation_required===true;
+    const externalHold=item.publication_reconciliation_required===true||card.dataset.partialPublicReceiptHold==='1';
     card.dataset.externalPublishedHold=externalHold?'1':'0';
     // Never offer generation/re-submission actions for a D1 row whose
     // same publication already has public platform receipts.
