@@ -97,7 +97,29 @@ export const PARTIAL_PUBLIC_RECEIPT_HOLDS=Object.freeze([Object.freeze({
 // Keep this original ID held even if someone edits the draft before the
 // mapping is reconciled. Exact caption matches under a new ID and the same
 // stable UUID are also unsafe to resubmit; other posts are unaffected.
+// Old local candidates with a previously verified active external schedule.
+// The remote records were read on 2026-12-24; neither was verified published.
+// These are exact local IDs only: another row with the UUID or similar copy
+// is not held by this rule. Retain old mappings until externally reconciled.
+export const UPCOMING_SCHEDULE_MAPPING_HOLDS=Object.freeze([
+  Object.freeze({postId:'XJW-CONV-chat-small-things-work',localMetricoolId:445764835,metricoolId:472848301,uuid:'4946143609391040391',scheduledAt:'2026-12-25T10:00:00+08:00',observedAt:'2026-12-24T14:59:00+08:00'}),
+  Object.freeze({postId:'XJW-FEST-2027-newyear-breakfast',localMetricoolId:395780595,metricoolId:472848195,uuid:'-4666029736018688758',scheduledAt:'2027-01-01T09:00:00+08:00',observedAt:'2026-12-24T08:16:00+08:00'})
+]);
+export function upcomingScheduleMappingHold(row,link){
+  const id=String(row?.id||link?.post_id||'').trim(),status=String(row?.status||'').trim();
+  if(!id||status==='published'||status==='archived')return null;
+  const record=UPCOMING_SCHEDULE_MAPPING_HOLDS.find(item=>item.postId===id);
+  if(!record)return null;
+  return{
+    id,metricoolId:record.metricoolId,scheduledAt:record.scheduledAt,observedAt:record.observedAt,
+    partial:true,kind:'external_schedule_mapping',publishedVerified:false,transferredMediaVerified:false,
+    verifiedPlatforms:[],unverifiedPlatforms:['Facebook','Instagram','Threads'],
+    reason:`舊本地候選（Metricool ${record.localMetricoolId}）與 ${record.scheduledAt.slice(0,16).replace('T',' ')} 台灣時間既有外部排程（Metricool ${record.metricoolId}）需核對原UUID。12/24 已讀回為自動發布排程、三平台尚待發布；目前尚未核實發布結果，勿將其視為已發布。保留舊稿，不重核准、不重製、不改期、不重發；須先核對原外部排程及回執。`
+  };
+}
+
 export function partialPublishedReceiptHold(row,link){
+  const scheduleHold=upcomingScheduleMappingHold(row,link);if(scheduleHold)return scheduleHold;
   const id=String(row?.id||link?.post_id||'').trim(),status=String(row?.status||'').trim();
   if(!id||status==='published'||status==='archived')return null;
   const uuid=String(link?.uuid??row?.uuid??row?.metricool_uuid??'').trim();
