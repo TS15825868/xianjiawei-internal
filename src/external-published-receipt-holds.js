@@ -129,3 +129,23 @@ export function publishedPlatformReceiptHold(row){
     reason:`這篇文案與已取得三平台發布回執的內容完全相同（Metricool ${prior.metricoolIds.join('／')}）；禁止再排程、重新生成或立即發布，請先進行重複發布對帳。`
   }:null;
 }
+// List/detail presentation is read-only and derives the banner from the same
+// hold predicate as the publication gate. Query only known conflicting UUIDs;
+// a missing legacy table leaves ordinary listing behavior intact while the
+// original-ID and exact-copy protections still apply.
+export async function withPartialPublicReceiptHolds(env,rows){
+  if(!Array.isArray(rows)||!rows.length)return rows;
+  let links=[];
+  if(env?.DB){
+    const uuids=PARTIAL_PUBLIC_RECEIPT_HOLDS.map(record=>record.uuid);
+    try{
+      const q=await env.DB.prepare('SELECT post_id,uuid FROM social_metricool_sync WHERE uuid IN ('+uuids.map(()=>'?').join(',')+')').bind(...uuids).all();
+      links=q.results||[];
+    }catch{ /* The original ID and exact text remain protected. */ }
+  }
+  const byId=new Map(links.map(link=>[link.post_id,link]));
+  return rows.map(row=>{
+    const hold=partialPublishedReceiptHold(row,byId.get(row?.id));
+    return hold?{...row,partial_public_receipt_hold:hold}:row;
+  });
+}
