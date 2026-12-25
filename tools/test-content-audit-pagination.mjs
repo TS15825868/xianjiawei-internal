@@ -16,7 +16,7 @@ const ctx={Date,Set,Number,Error,encodeURIComponent,api:async path=>{
 vm.createContext(ctx);vm.runInContext(functions+';this.auditIds=auditIds;this.fullAudit=fullAudit;this.clearCache=()=>{fullAuditCache={at:0,result:null}}',ctx);
 let result=await ctx.auditIds(rows.map(r=>r.id));assert.equal(result.total,83);assert.equal(calls.length,21);
 assert.ok(calls.every(p=>new URL('https://example.test'+p).searchParams.get('ids').split(',').length<=4));
-calls=[];result=await ctx.fullAudit();assert.equal(result.total,83);assert.equal(calls.length,21);assert.equal(result.problem_count,28);
+calls=[];const paired=await Promise.all([ctx.fullAudit(),ctx.fullAudit()]);result=paired[0];assert.equal(paired[1].total,83);assert.equal(result.total,83);assert.equal(calls.length,21);assert.equal(result.problem_count,28);
 await ctx.fullAudit();assert.equal(calls.length,21,'complete scan is cached without duplicate full-library calls');
 ctx.clearCache();mode='stuck';await assert.rejects(()=>ctx.fullAudit(),/分頁不完整/);
 mode='truncate';await assert.rejects(()=>ctx.auditIds(rows.slice(0,4).map(r=>r.id)),/結果不完整/);
@@ -78,8 +78,8 @@ console.log('PASS 83 posts across 21 bounded batches; complete cache; truncated 
  const doc={documentElement:{dataset:{}},querySelectorAll:()=>[card],querySelector:()=>null,getElementById:()=>null};
  const completed={state:'AI_QUALITY_COMPLETE_WITH_ACCEPTED_GAPS',quality_complete:true,reason:'現版品質已通過'};
  const pending={state:'AI_EVIDENCE_REQUIRED',quality_complete:false,reason:'目前版本缺少AI證據'};
- const sandbox={document:doc,console:{warn(){}},Date,Set,Number,Error,encodeURIComponent,esc:String,api:async()=>{
-  fetches++;return{items:[{id:'draft-1',ok:true,errors:[],post_status:'draft',post_updated_at:version,quality_flow:version==='v1'?completed:pending}],total:1,problem_count:0,offset:0,library_total:1,next_offset:null};
+ const sandbox={document:doc,console:{warn(){}},Date,Set,Number,Error,encodeURIComponent,esc:String,api:async path=>{
+  assert.match(path,/ids=draft-1$/);fetches++;return{items:[{id:'draft-1',ok:true,errors:[],post_status:'draft',post_updated_at:version,quality_flow:version==='v1'?completed:pending}],total:1,problem_count:0,offset:0,library_total:1,next_offset:null};
  }};
  vm.createContext(sandbox);
  vm.runInContext(isolate('  function validateAudit(', '  async function submitForReview(')+';this.auditVisible=auditVisible;this.applyAudit=applyAudit;',sandbox);
@@ -113,9 +113,9 @@ console.log('PASS 83 posts across 21 bounded batches; complete cache; truncated 
  }};
  vm.createContext(sandbox);
  vm.runInContext(isolate('  function validateAudit(', '  async function submitForReview(')+';this.auditVisible=auditVisible;this.applyAudit=applyAudit;',sandbox);
- const first=sandbox.auditVisible();assert.equal(active.dataset.contentAudit,'pending');
+ const first=sandbox.auditVisible();const duplicate=sandbox.auditVisible();assert.equal(active.dataset.contentAudit,'pending');
  assert.ok(active.actions.every(b=>b.disabled&&b.dataset.contentAuditDisabled==='1'));
- mode='normal';pendingResolve(response());await first;
+ mode='normal';pendingResolve(response());await first;await duplicate;assert.equal(fetches,1,'simultaneous renders share a single selected audit');
  assert.equal(active.dataset.contentAudit,'ok');assert.ok(active.actions.every(b=>!b.disabled&&!b.dataset.contentAuditDisabled));
  // Same-signature replacement must unlock from matching cached audit, not skip forever.
  active=makeCard();active.actions[0].dataset.xjwSafetyDisabled='1';active.actions[1].dataset.xjwPlatformDisabled='1';active.actions[2].dataset.xjwActionBusy='1';active.actions[3].dataset.contentAuditLocalDisabled='1';
@@ -130,4 +130,41 @@ console.log('PASS 83 posts across 21 bounded batches; complete cache; truncated 
  delete active.dataset.imageBroken;sandbox.applyAudit({...response(true,'v2').items[0],publication_reconciliation_required:true});
  assert.ok(active.actions.every(b=>b.disabled),'external receipt hold cannot be erased by an audit pass');
  console.log('PASS initial lock, deferred response, current version cache/re-render, 503, stale version, recovery, local and independent safety locks');
+}
+
+// A detail GET is authenticated BEFORE the single indexed row lookup; it reuses
+// the old strict mapper, ordered carousel, and partial-public receipt decoration.
+{
+ const detailSource=fs.readFileSync(new URL('../src/publishing-only-entry.js',import.meta.url),'utf8');
+ const workerSource=fs.readFileSync(new URL('../src/worker.js',import.meta.url),'utf8');
+ assert.match(detailSource,/import \{ mapPost \} from '.\/worker.js'/);
+ const f=detailSource.slice(detailSource.indexOf('async function fastPostDetail('),detailSource.indexOf('function fastReadError('));
+ let auth=false,reads=0,holds=0;
+ let row={id:'test',updated_at:'now',media_set_json:JSON.stringify([{id:'two'},{id:'one'}])};
+ const fixture={DB:{prepare(sql){assert.match(sql,/WHERE id=\? LIMIT 1/);return{bind(id){assert.equal(id,'test');return{first:async()=>{reads++;return row}}}}}}};
+ const run=new Function('verifyResilientAccess','withTimeout','D1_TIMEOUT_MS','json','mapPost','holds',f.replace("await import('./external-published-receipt-holds.js')",'holds')+';return fastPostDetail')(
+  async()=>{if(!auth)throw Error('no login')},async p=>p,3500,(x,code=200)=>Response.json(x,{status:code}),r=>({id:r.id,updated_at:r.updated_at,media_set:JSON.parse(r.media_set_json||'[]')}),
+  {withPartialPublicReceiptHolds:async(env,rows)=>{holds++;return rows.map(r=>({...r,partial_public_receipt_hold:true}))}});
+ await assert.rejects(()=>run({},fixture,'test'),/no login/);assert.equal(reads,0);
+ auth=true;const ok=await run({},fixture,'test');assert.equal(ok.status,200);
+ const body=await ok.json();assert.deepEqual(body.media_set,[{id:'two'},{id:'one'}]);assert.equal(body.partial_public_receipt_hold,true);
+ for(const damaged of ['invalid','{}']){row.media_set_json=damaged;assert.equal((await run({},fixture,'test')).status,503);}
+ delete row.media_set_json;assert.equal((await run({},fixture,'test')).status,503);
+ assert.equal(holds,1);
+ assert.ok(workerSource.includes('export function mapPost(row)'));
+ console.log('PASS authenticated indexed detail keeps ordered media and receipt holds; malformed data stays locked');
+}
+
+// Length bound is mathematically necessary (bigrams count = string.length-1).
+// Compare exact legacy scorer and bounded result across varied sizes and content.
+{
+ const src=fs.readFileSync(new URL('../src/publishing-review-gate-entry.js',import.meta.url),'utf8');
+ const f=src.slice(src.indexOf('function diceSimilarity('),src.indexOf('function customerCopyErrors('));
+ const dice=new Function(f+'return diceSimilarity')();
+ const vals=['甲乙丙丁'.repeat(20),'甲乙戊丁'.repeat(18),'甲'.repeat(40),'甲'.repeat(44),'甲'.repeat(100)];
+ for(const a of vals)for(const b of vals){
+  const old=dice(a,b)>=0.90;
+  const bound=2*Math.min(a.length-1,b.length-1)/(a.length+b.length-2)>=0.90;
+  assert.equal(bound&&old,old,'dedup threshold must remain exactly equivalent');
+ }
 }
