@@ -412,3 +412,50 @@ test('antler follow-up keeps same inquiry, and only manually confirmed private e
  reset.handlers.click();assert.equal(ff.hidden,true);assert.equal(fq.value,'');assert.equal(fc.checked,false);
  assert.match(draft.textContent,/尚未核對鹿角現貨/);assert.equal(calls,0);assert.equal(clipboard.length,2);
 });
+
+import {probeMessengerIdentity} from '../src/messenger-identity-readonly.js';
+test('Messenger identity-only probe fails closed on conflicting provider IDs without reading inbox',async()=>{
+ const seen=[];const env={META_PAGE_ACCESS_TOKEN:'test-token',DB:{prepare:()=>assert.fail('no D1')}};
+ const fetcher=async(url,opts)=>{seen.push([url,opts]);return Response.json({id:'411869648852531',username:'XJW00702569',link:'https://www.facebook.com/XJW00702569',extra:'DO_NOT_LEAK'})};
+ const [a,b]=await Promise.all([probeMessengerIdentity(env,{fetcher}),probeMessengerIdentity(env,{fetcher})]);
+ assert.equal(seen.length,1);assert.equal(new URL(seen[0][0]).pathname,'/v25.0/me');assert.equal(new URL(seen[0][0]).searchParams.get('fields'),'id,username,link');
+ assert.equal(seen[0][1].method,'GET');assert.equal(seen[0][1].redirect,'error');assert.ok(seen[0][1].signal);assert.equal(seen[0][1].headers.Authorization,'Bearer test-token');
+ assert.equal(a.status,'external_page_identity_conflict');assert.equal(b.cached,true);
+ assert.equal(a.canonicalMatches,true);assert.equal(a.metricoolIdMatches,true);assert.equal(a.receiptPrefixMatches,false);
+ for(const k of ['messengerPermissionVerified','profileProbePerformed','liveWebhookVerified','autoReplyEnabled','customerDataRead','customerSend'])assert.equal(a[k],false);
+ assert.equal(a.writes,0);assert.equal(a.modelCalls,0);assert.doesNotMatch(JSON.stringify(a),/DO_NOT_LEAK|test-token|411869648852531/);
+});
+test('Messenger identity rejects canonical lookalikes and unknown IDs, handles missing token and provider denial safely',async()=>{
+ const check=async(data,env={META_PAGE_ACCESS_TOKEN:'test-token'})=>probeMessengerIdentity(env,{fetcher:async()=>Response.json(data)});
+ const base={id:'1475619177921633',username:'XJW00702569',link:'https://facebook.com/XJW00702569'};
+ assert.equal((await check(base)).status,'external_page_identity_conflict');
+ assert.equal((await check({...base,id:'9999999999'})).status,'page_id_not_supported_by_evidence');
+ assert.equal((await check(base,{META_PAGE_ACCESS_TOKEN:'test-token',META_PAGE_ID:'411869648852531'})).status,'configured_identity_mismatch');
+ for(const link of ['https://facebook.com.evil.example/XJW00702569','https://example@facebook.com/XJW00702569','https://facebook.com/XJW00702569?secret=1','https://facebook.com/other'])
+  assert.equal((await check({...base,link})).status,'official_vanity_not_verified');
+ assert.equal((await check({...base,error:'foreign text'})).status,'identity_response_invalid');
+ assert.equal((await probeMessengerIdentity({},{fetcher:()=>assert.fail('must not call')})).status,'token_missing');
+ const denied=await probeMessengerIdentity({META_PAGE_ACCESS_TOKEN:'test-token'},{fetcher:async()=>Response.json({error:{message:'PRIVATE'}},{status:403})});
+ assert.equal(denied.status,'identity_request_denied');assert.equal(denied.httpStatus,403);assert.doesNotMatch(JSON.stringify(denied),/PRIVATE/);
+});
+test('Messenger identity endpoint needs owner plus explicit same-origin opt-in; ordinary status never probes',async()=>{
+ const env={DB:{prepare:()=>assert.fail('no D1')}}, headers={'X-XJW-Messenger-Probe':'1'};
+ let calls=0;const messengerProbe=async()=>({ok:true,readOnly:true,called:++calls});
+ const req=(q='?probeMessenger=1',h=headers)=>new Request(request.url+q,{headers:h});
+ const options={authenticate:owner,messengerProbe};
+ assert.equal((await aiOperationsReadiness(req(),env,{authenticate:async()=>({role:'sales',active:1}),messengerProbe})).status,403);
+ for(const r of [req('?probeMessenger=1',{}),req('?probeMessenger=1&probeMessenger=1'),req('?probeMessenger=1&recoveryPost=1'),req('?probeMessenger=1',{...headers,origin:'https://other.example'}),req('?probeMessenger=1',{...headers,'sec-fetch-site':'cross-site'})])assert.equal((await aiOperationsReadiness(r,env,options)).status,400);
+ assert.equal(calls,0);
+ assert.equal((await aiOperationsReadiness(req(),env,options)).status,200);assert.equal(calls,1);
+ await aiOperationsReadiness(request,{DB:fakeDB()},options);assert.equal(calls,1);
+});
+test('Messenger identity UI makes only explicit opt-in requests and never labels permission verified',async()=>{
+ const {readFile}=await import('node:fs/promises'),{runInNewContext}=await import('node:vm');
+ const html=await readFile(new URL('../social-support.html',import.meta.url),'utf8');
+ const script=html.match(/<script id="messenger-identity-probe-script">([\s\S]*?)<\/script>/)[1];
+ const button={disabled:false,addEventListener:(_,fn)=>button.click=fn},output={textContent:''};let calls=0;
+ const data={ok:true,readOnly:true,externalEvidenceConflict:true,customerDataRead:false,customerSend:false,autoReplyEnabled:false,messengerPermissionVerified:false,profileProbePerformed:false,liveWebhookVerified:false,writes:0,modelCalls:0,status:'external_page_identity_conflict',canonicalMatches:true,usernameMatches:true,metricoolIdMatches:true,receiptPrefixMatches:false};
+ runInNewContext(script,{document:{getElementById:id=>id==='check-messenger-identity'?button:output},fetch:async(url,opts)=>{calls++;assert.equal(url,'/api/ai-ops/readiness?probeMessenger=1');assert.equal(opts.headers['X-XJW-Messenger-Probe'],'1');return {ok:true,json:async()=>data}}});
+ assert.equal(calls,0);await button.click();assert.equal(calls,1);assert.match(output.textContent,/官方網址及名稱：相符/);assert.match(output.textContent,/發布回執：未證實/);assert.match(output.textContent,/權限及實際收發尚未驗證/);
+ data.messengerPermissionVerified=true;await button.click();assert.match(output.textContent,/暫時無法完成/);assert.match(output.textContent,/尚未驗證/);
+});

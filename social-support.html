@@ -135,6 +135,8 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <div class="actions"><button id="check-ai-ops" type="button" class="secondary">檢查 AI 營運狀態</button></div>
 <p id="ai-ops-status" role="status" aria-live="polite" class="muted">尚未檢查。需使用仙加味內部帳號登入。</p>
 <div id="ai-ops-summary" class="result" aria-live="polite">點擊按鈕後，顯示目前待審核數量、AI 草稿狀態及尚未驗收的外部串接。</div>
+<div class="actions"><button id="check-messenger-identity" type="button" class="secondary">核對 Messenger 官方帳號身分（僅業主）</button></div>
+<div class="result" id="messenger-identity-result" role="status" aria-live="polite">帳號設定與發布回執的識別碼有差異。單次核對只查看官方帳號基本資料，不讀私訊或傳送訊息；Messenger 權限及實際收發尚未驗證。</div>
 <p class="caption">這是系統設定與 D1 唯讀檢查，不等於 LINE OA、Meta 或 AI 模型已通過端對端驗收。</p>
 </section>
 <section class="panel" aria-labelledby="handoff-heading">
@@ -432,6 +434,33 @@ copy.addEventListener('click',async()=>{
  catch{if(selectedRevision===revision)note.textContent=result.note+' 複製未完成，可手動選取。';}
 });
 render();
+})();
+</script>
+<script id="messenger-identity-probe-script">
+(()=>{
+const button=document.getElementById('check-messenger-identity');
+const output=document.getElementById('messenger-identity-result');
+if(!button||!output)return;
+const hold='Messenger 權限及實際收發尚未驗證，仍以人工回覆。';
+const yes=value=>value===true?'相符':'未證實';
+button.addEventListener('click',async()=>{
+ if(button.disabled)return;
+ button.disabled=true;output.textContent='正在單次核對官方帳號基本資料，不讀取私訊。';
+ try{
+  const r=await fetch('/api/ai-ops/readiness?probeMessenger=1',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{'X-XJW-Messenger-Probe':'1'}});
+  if(r.status===403){output.textContent='僅業主可執行此核對。'+hold;return;}
+  if(!r.ok)throw Error('probe unavailable');
+  const d=await r.json();
+  if(d.ok!==true||d.readOnly!==true||d.externalEvidenceConflict!==true||d.customerDataRead!==false||d.customerSend!==false||d.autoReplyEnabled!==false||d.messengerPermissionVerified!==false||d.profileProbePerformed!==false||d.liveWebhookVerified!==false||d.writes!==0||d.modelCalls!==0)throw Error('untrusted response');
+  const statuses=['external_page_identity_conflict','official_vanity_not_verified','configured_identity_mismatch','page_id_not_supported_by_evidence'];
+  if(statuses.includes(d.status)){
+   const official=d.canonicalMatches===true&&d.usernameMatches===true;
+   output.textContent='帳號識別仍有不一致。官方網址及名稱：'+yes(official)+'；排程平台帳號：'+yes(d.metricoolIdMatches)+'；發布回執：'+yes(d.receiptPrefixMatches)+'。'+hold;
+  }else if(d.status==='token_missing')output.textContent='目前缺少既有帳號授權設定。'+hold;
+  else output.textContent='官方帳號核對暫時無法完成。'+hold;
+ }catch{output.textContent='官方帳號核對暫時無法完成。'+hold;}
+ finally{button.disabled=false;}
+});
 })();
 </script>
 </body>
