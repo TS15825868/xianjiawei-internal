@@ -246,3 +246,86 @@ console.log('PASS 83 posts across 21 bounded batches; complete cache; truncated 
  assert.equal(warnings.length,2,'only genuine current-scope version mismatches warned');
  console.log('PASS held-only/mixed visible scopes, no false PASS, stale current version fails closed, filter-race error ignored, hold change invalidates cache');
 }
+
+// Real browser-script integration: background diagnostic renders replace
+// readiness markup. Scoped audit chips must survive only for the exact DOM
+// scope they describe, without changing their class/text or creating a pass.
+{
+ const readinessSource=fs.readFileSync(new URL('../assets/js/publishing-readiness-ui.js',import.meta.url),'utf8');
+ const children=[],listeners=new Map(),timers=new Map();
+ let html='',timerId=0,cards=[],requests=[],auditMode='ok';
+ const attr=(node,sel)=>sel.split(',').some(s=>Object.keys(node.dataset).some(k=>s==='[data-'+k.replace(/[A-Z]/g,ch=>'-'+ch.toLowerCase())+']'));
+ const root={dataset:{},get innerHTML(){return html},set innerHTML(v){html=v;children.splice(0)},
+   querySelectorAll(sel){return children.filter(n=>attr(n,sel))},querySelector(sel){return this.querySelectorAll(sel)[0]||null},
+   appendChild(n){children.push(n)},append(...nodes){children.push(...nodes)}};
+ const chip=()=>({dataset:{},textContent:'',className:'',remove(){const i=children.indexOf(this);if(i>=0)children.splice(i,1)}});
+ const card=(id,version,held=false)=>({dataset:{status:'pending_review',auditUpdatedAt:version,contentAudit:'pending',...(held?{partialPublicReceiptHold:'1',externalPublishedHold:'1'}:{})},
+   querySelector(sel){return sel==='[data-post-view]'?{dataset:{postView:id}}:null},querySelectorAll(){return []}});
+ const doc={readyState:'loading',documentElement:{dataset:{}},
+   getElementById:id=>id==='readinessSummary'?root:null,
+   querySelector(sel){return sel==='#readinessSummary'?root:root.querySelector(sel)},
+   querySelectorAll(sel){return sel==='.publish-card,.xjw-row'?cards:[]},createElement:chip,
+   addEventListener(name,fn){const list=listeners.get(name)||[];list.push(fn);listeners.set(name,list)},
+   dispatchEvent(event){for(const fn of listeners.get(event.type)||[])fn(event)}};
+ const window={},fixture={ok:true,worker:{ok:true},d1:{ok:true},access:{ok:true},login:{ok:true}};
+ const sandbox={document:doc,window,Date,Set,Number,Error,encodeURIComponent,AbortController,Response,navigator:{onLine:true},
+   fetch:async url=>{
+     requests.push(url);
+     if(url.includes('content-audit')){
+       const ids=new URL('https://example.test'+url).searchParams.get('ids').split(',');
+       const items=ids.map(id=>({id,ok:true,errors:[],post_status:'pending_review',post_updated_at:auditMode==='stale'?'old':cards.find(c=>c.querySelector('[data-post-view]').dataset.postView===id).dataset.auditUpdatedAt,
+         quality_flow:{state:'AI_QUALITY_COMPLETE',quality_complete:true,reason:'現版品質證據完成'}}));
+       return Response.json({items,total:items.length,problem_count:0});
+     }
+     return Response.json(fixture);
+   },
+   setTimeout(fn,ms){const i=++timerId;timers.set(i,{fn,ms});return i},clearTimeout(id){timers.delete(id)},setInterval:()=>0,queueMicrotask,
+   MutationObserver:class{observe(){}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail}},
+   console:{warn(){}}};
+ vm.createContext(sandbox);vm.runInContext(source,sandbox);vm.runInContext(readinessSource,sandbox);
+ const get=(key)=>root.querySelector('[data-'+key+']');
+ const show=()=>doc.dispatchEvent(new sandbox.CustomEvent('xjw-publishing-list-rendered'));
+ const runAudit=async()=>{const pending=[...timers.entries()].find(([,t])=>t.fn.name==='auditVisible');assert.ok(pending);timers.delete(pending[0]);await pending[1].fn()};
+ const refresh=()=>window.XJWPublishingReadiness.runBlocking({full:false});
+ cards=[card('normal','v1'),card('held','no-version',true)];
+ show();await runAudit();
+ const full=chip();full.dataset.contentAuditSummary='1';full.textContent='獨立全庫結果（測試）';root.appendChild(full);
+ const visible=get('visible-content-audit'),quality=get('ai-quality-flow-summary');
+ assert.ok(window.XJWPublishingReviewGate.isScopedSummaryCurrent());
+ const snapshot=[visible.textContent,visible.className,quality.textContent,quality.className];
+ assert.match(snapshot[0],/1 篇回執待核對/);
+ assert.doesNotMatch(snapshot[1],/\bok\b/);
+ assert.match(snapshot[2],/1／1（不等於發布授權）/);
+ await refresh();
+ assert.strictEqual(get('content-audit-summary'),full,'the independently generated full-library result remains present');
+ assert.strictEqual(get('visible-content-audit'),visible);
+ assert.strictEqual(get('ai-quality-flow-summary'),quality);
+ assert.deepEqual([visible.textContent,visible.className,quality.textContent,quality.className],snapshot);
+ assert.equal(requests.filter(x=>x.includes('content-audit')).length,1,'diagnostics refresh does not audit or re-request posts');
+ // Readiness catches a changed version even before the debounced list event.
+ cards=[card('normal','v2'),card('held','no-version',true)];
+ assert.equal(window.XJWPublishingReviewGate.isScopedSummaryCurrent(),false);
+ await refresh();assert.equal(get('visible-content-audit'),null);assert.equal(get('ai-quality-flow-summary'),null);
+ show();await runAudit();assert.ok(window.XJWPublishingReviewGate.isScopedSummaryCurrent());
+ const newQuality=get('ai-quality-flow-summary');assert.notStrictEqual(newQuality,quality);
+ // A filter change invalidates immediately, before any queued audit callback.
+ cards=[card('held','no-version',true)];show();
+ assert.equal(get('visible-content-audit'),null);assert.equal(get('ai-quality-flow-summary'),null);
+ const previous=requests.filter(x=>x.includes('content-audit')).length;
+ await runAudit();const held=get('visible-content-audit');
+ assert.match(held.textContent,/回執待核對.*僅供查看/);
+ assert.doesNotMatch(held.className,/\bok\b/);assert.equal(get('ai-quality-flow-summary'),null);
+ await refresh();assert.strictEqual(get('visible-content-audit'),held);
+ assert.equal(requests.filter(x=>x.includes('content-audit')).length,previous,'held-only refresh never scans the library');
+ // Genuine current-scope version mismatch still shows its warning; diagnostics
+ // preserve this exact warning, and a changed scope never retains it.
+ auditMode='stale';cards=[card('normal','v3')];show();await runAudit();
+ const warning=get('content-audit-error');assert.ok(warning);assert.equal(get('ai-quality-flow-summary'),null);
+ assert.match(get('visible-content-audit').textContent,/檢查未完成/);
+ await refresh();assert.strictEqual(get('content-audit-error'),warning);
+ cards=[];show();assert.equal(get('content-audit-error'),null);
+ assert.equal(get('visible-content-audit'),null);await refresh();
+ assert.equal(get('content-audit-error'),null);assert.equal(get('ai-quality-flow-summary'),null);
+ assert.doesNotMatch(html,/核准|已發布/);
+ console.log('PASS background readiness retains exact-scope audit/quality/error nodes verbatim, clears stale scopes immediately, preserves hold-only without extra requests');
+}

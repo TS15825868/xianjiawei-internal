@@ -56,6 +56,9 @@
     const holdNote=held?held+' 篇回執待核對（僅供查看；不列入圖文檢查）':'';
     const result=problem===null?'目前可見貼文檢查未完成':total?'目前可見貼文：'+problem+'／'+total+' 篇需修正（對照完整歷史）':'';
     chip.textContent=result?[result,holdNote].filter(Boolean).join('；'):'目前可見貼文：'+holdNote;
+    // This only records which exact visible DOM scope owns these display chips;
+    // it is never a PASS, review evidence, or permission to mutate a post.
+    scopedSummarySignature=signatureFor(getVisibleCards());
   }
   const AUDIT_ACTIONS='[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now],[data-post-approve-now]';
   function lockAuditActions(card,message){
@@ -173,6 +176,16 @@
   const getVisibleCards=()=>[...document.querySelectorAll('.publish-card,.xjw-row')];
   const signatureFor=cards=>cards.map(card=>[card.querySelector('[data-post-view]')?.dataset?.postView||'',card.dataset.status||'',card.dataset.auditUpdatedAt||'',card.dataset.partialPublicReceiptHold||'',card.querySelector('h3')?.textContent||'',card.querySelector('.xjw-copy')?.textContent||'',card.querySelector('img')?.getAttribute('src')||'',card.querySelector('img')?.getAttribute('alt')||''].join('|')).join('||');
   let activeVisibleSignature='';
+  let scopedSummarySignature=null;
+  function isScopedSummaryCurrent(){
+    return scopedSummarySignature!==null&&scopedSummarySignature===signatureFor(getVisibleCards());
+  }
+  function clearScopedAuditSummary(){
+    document.querySelector('[data-visible-content-audit]')?.remove();
+    document.querySelector('[data-ai-quality-flow-summary]')?.remove();
+    rootRemoveAuditError();
+    scopedSummarySignature=null;
+  }
   async function auditVisible(){
     const signature=signatureFor(getVisibleCards());
     if(visibleAuditInFlight){
@@ -197,16 +210,14 @@
     if(signature!==lastAuditSignature){
       fullAuditCache={at:0,result:null};
       document.querySelector("[data-content-audit-summary]")?.remove();
-      document.querySelector('[data-visible-content-audit]')?.remove();
-      document.querySelector('[data-ai-quality-flow-summary]')?.remove();
-      rootRemoveAuditError();
+      clearScopedAuditSummary();
     }
     heldCards.forEach(markReceiptHeld);
     if(!ids.length){
       rootRemoveAuditError();
       document.querySelector('[data-ai-quality-flow-summary]')?.remove();
       if(heldCards.length)visibleAuditSummary(0,0,heldCards.length);
-      else document.querySelector('[data-visible-content-audit]')?.remove();
+      else clearScopedAuditSummary();
       lastAuditSignature=signature;lastAuditAt=Date.now();
       visibleAuditCache={signature:"",at:0,result:null};
       return;
@@ -494,8 +505,13 @@
       if(button.dataset.reviewGateReady)return;button.dataset.reviewGateReady='1';button.textContent='另行發布核准';const title='此操作是獨立的正式發布授權；日常品質檢查由AI自動化任務負責。';if(button.dataset.contentAuditDisabled==='1')button.dataset.contentAuditOriginalTitle=title;else button.title=title;
     });
   }
-  document.addEventListener('xjw-publishing-list-rendered',()=>scheduleAudit(160));
+  document.addEventListener('xjw-publishing-list-rendered',()=>{
+    // Do not leave the previous scope visible during the debounce or an
+    // outstanding audit request. Same-version rerenders retain their label.
+    if(!isScopedSummaryCurrent())clearScopedAuditSummary();
+    scheduleAudit(160);
+  });
   new MutationObserver(enhance).observe(document.documentElement,{childList:true,subtree:true});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{enhance();scheduleAudit(300)},{once:true});else{enhance();scheduleAudit(300)}
-  window.XJWPublishingReviewGate=Object.freeze({version:VERSION,checks:CHECKS.map(item=>item[0]),draftToPendingReview:true,directDraftApproval:false,semanticAudit:true,duplicateImageAudit:true,fullLibraryAudit:true,strictUniqueImagePerPost:true});
+  window.XJWPublishingReviewGate=Object.freeze({version:VERSION,checks:CHECKS.map(item=>item[0]),draftToPendingReview:true,directDraftApproval:false,semanticAudit:true,duplicateImageAudit:true,fullLibraryAudit:true,strictUniqueImagePerPost:true,isScopedSummaryCurrent});
 })();
