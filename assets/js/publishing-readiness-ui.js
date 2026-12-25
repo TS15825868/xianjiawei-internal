@@ -1,6 +1,6 @@
 (()=>{
   'use strict';
-  const VERSION='20261224-publishing-readiness-ui-v12-external-route';
+  const VERSION='20261225-publishing-readiness-ui-v14-scoped-audit-summary';
   const MUTATION_SELECTOR='[data-add-post],[data-post-edit],[data-post-status],[data-post-approve-now],[data-post-schedule],[data-post-publish-now],[data-submit-post],[data-save-schedule],[data-publish-now-from-modal],[data-manual-package]';
   const PUBLISH_SELECTOR='[data-post-publish-now],[data-publish-now-from-modal]';
   let safeMode=true,publishReady=false,platformChecked=false,report=null,running=null,lastFullProbe=0,platformSummaryObserver=null,renderingPlatformSummary=false;
@@ -67,7 +67,13 @@
   }
   function render(){
     const root=$('#readinessSummary');if(!root)return;
-    const auditNodes=[...root.querySelectorAll('[data-content-audit-summary],[data-content-audit-error]')];
+    // Readiness refreshes replace the diagnostic markup; retain independent
+    // audit chips verbatim only for the still-current selected card scope.
+    // No diagnostic response is evidence that an audit or approval passed.
+    const currentScope=window.XJWPublishingReviewGate?.isScopedSummaryCurrent?.()===true;
+    const auditNodes=[...root.querySelectorAll(currentScope
+      ?'[data-content-audit-summary],[data-visible-content-audit],[data-ai-quality-flow-summary],[data-content-audit-error]'
+      :'[data-content-audit-summary]')];
     if(!report){root.innerHTML='<span class="readiness-chip checking"><strong>系統診斷</strong><small>背景檢查中…</small></span>';root.append(...auditNodes);return}
     const base=[statusChip('Worker',report.worker),statusChip('D1',report.d1),statusChip('Access',report.access),statusChip('登入',report.login)],issues=[issue('Worker',report.worker),issue('D1',report.d1),issue('Cloudflare Access',report.access),issue('登入',report.login)].filter(Boolean);
     const p=report.platformProbe?.platforms||{};
