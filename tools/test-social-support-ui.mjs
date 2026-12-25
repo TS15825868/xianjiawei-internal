@@ -39,11 +39,11 @@ test('staff status shows publishing retry and stuck delivery counts without outb
  assert.match(html,/publicationQueue\?\.schema==='available'/);
 });
 
-test('customer-service quick cards link to four existing keyboard-focusable sections',()=>{
+test('customer-service quick cards link to five existing keyboard-focusable sections',()=>{
  const cardNav=html.match(/<nav class="quick-grid" aria-label="客服工作快選">([\s\S]*?)<\/nav>/)?.[1];
  assert.ok(cardNav);
  const targets=[...cardNav.matchAll(/<a href="#([^"]+)"><strong>[^<]+<\/strong><span>[^<]+<\/span><\/a>/g)].map(m=>m[1]);
- assert.deepEqual(targets,['product-draft-heading','reply-shortcuts-heading','handoff-heading','ai-ops-heading']);
+ assert.deepEqual(targets,['product-draft-heading','reply-shortcuts-heading','antler-quote-heading','handoff-heading','ai-ops-heading']);
  for(const id of targets) {
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
   assert.match(html,new RegExp('<h2 id="'+id+'" tabindex="-1">'));
