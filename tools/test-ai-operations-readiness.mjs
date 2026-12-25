@@ -419,7 +419,7 @@ test('Messenger identity-only probe fails closed on conflicting provider IDs wit
  const fetcher=async(url,opts)=>{seen.push([url,opts]);return Response.json({id:'411869648852531',username:'XJW00702569',link:'https://www.facebook.com/XJW00702569',extra:'DO_NOT_LEAK'})};
  const [a,b]=await Promise.all([probeMessengerIdentity(env,{fetcher}),probeMessengerIdentity(env,{fetcher})]);
  assert.equal(seen.length,1);assert.equal(new URL(seen[0][0]).pathname,'/v25.0/me');assert.equal(new URL(seen[0][0]).searchParams.get('fields'),'id,username,link');
- assert.equal(seen[0][1].method,'GET');assert.equal(seen[0][1].redirect,'error');assert.ok(seen[0][1].signal);assert.equal(seen[0][1].headers.Authorization,'Bearer test-token');
+ assert.equal(seen[0][1].method,'GET');assert.equal(seen[0][1].redirect,'manual');assert.ok(seen[0][1].signal);assert.equal(seen[0][1].headers.Authorization,'Bearer test-token');
  assert.equal(a.status,'external_page_identity_conflict');assert.equal(b.cached,true);
  assert.equal(a.canonicalMatches,true);assert.equal(a.metricoolIdMatches,true);assert.equal(a.receiptPrefixMatches,false);
  for(const k of ['messengerPermissionVerified','profileProbePerformed','liveWebhookVerified','autoReplyEnabled','customerDataRead','customerSend'])assert.equal(a[k],false);
@@ -489,4 +489,20 @@ test('Messenger identity diagnostic labels only existing safe status enums and i
  response={ok:true,json:async()=>{throw Error('PRIVATE_PARSE')}};await button.click();assert.match(output.textContent,/ERP 核對回應格式異常/);assert.doesNotMatch(output.textContent,/PRIVATE/);
  for(const body of [null,[],{...safe,customerSend:true},{...safe,ok:false}]){response={ok:true,json:async()=>body};await button.click();assert.match(output.textContent,/ERP 核對回應未通過安全驗證/);assert.match(output.textContent,/尚未驗證/);}
  response={ok:false,status:'PRIVATE_STATUS'};await button.click();assert.doesNotMatch(output.textContent,/PRIVATE|HTTP/);
+});
+
+test('legacy Workers manual redirect mode preserves no-follow and denies redirect without accessing location or body',async()=>{
+ const env={META_PAGE_ACCESS_TOKEN:'synthetic-token'};let fetchCalls=0,redirectBodyReads=0;
+ const result=await probeMessengerIdentity(env,{fetcher:async(url,options)=>{
+  fetchCalls++;assert.equal(new URL(url).host,'graph.facebook.com');assert.equal(new URL(url).pathname,'/v25.0/me');
+  assert.equal(new URL(url).searchParams.has('access_token'),false);
+  if(options.redirect==='error')throw TypeError('unsupported redirect mode before request');
+  assert.equal(options.redirect,'manual');assert.equal(options.headers.Authorization,'Bearer synthetic-token');
+  return {status:302,ok:false,get headers(){assert.fail('must never access redirect destination')},json:async()=>{redirectBodyReads++;assert.fail('must never read redirect body')}};
+ }});
+ assert.equal(fetchCalls,1);assert.equal(redirectBodyReads,0);assert.equal(result.status,'identity_request_denied');assert.equal(result.httpStatus,302);
+ assert.equal(result.messengerPermissionVerified,false);assert.equal(result.profileProbePerformed,false);assert.equal(result.customerDataRead,false);assert.equal(result.customerSend,false);
+ assert.doesNotMatch(JSON.stringify(result),/synthetic-token|location/);
+ const inconsistent=await probeMessengerIdentity({META_PAGE_ACCESS_TOKEN:'synthetic-token'},{fetcher:async()=>({status:302,ok:true,json:()=>assert.fail('redirect must never be accepted even if response.ok is inconsistent')})});
+ assert.equal(inconsistent.status,'identity_request_denied');
 });

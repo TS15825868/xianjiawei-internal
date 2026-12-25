@@ -39,9 +39,12 @@ async function runIdentity(env,fetcher){
     const timeout=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(result('identity_timeout_or_network_error'))},TIMEOUT_MS)});
     const request=(async()=>{
       try{
-        const response=await fetcher(url.href,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'error',signal:controller.signal});
+        // Production compatibility date 2026-07-24 predates fetch_redirect_error.
+        // Legacy Workers reject redirect:error before sending. Manual mode is
+        // compatible and never follows redirects; deny every non-2xx response.
+        const response=await fetcher(url.href,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'manual',signal:controller.signal});
         const httpStatus=safeHttp(response.status);
-        if(response.ok!==true)return result('identity_request_denied',{httpStatus});
+        if(response.ok!==true||httpStatus<200||httpStatus>=300)return result('identity_request_denied',{httpStatus});
         let data;try{data=await response.json()}catch{return result('identity_response_invalid',{httpStatus})}
         if(!data||typeof data!=='object'||Array.isArray(data)||data.error||!numeric(data.id))
           return result('identity_response_invalid',{httpStatus});
