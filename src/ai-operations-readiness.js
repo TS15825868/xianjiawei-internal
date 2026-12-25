@@ -1,5 +1,6 @@
 import {decideOperations} from './ai-operations-brain.js';
 import {assessMissedSocialPost} from './social-missed-post-recovery.js';
+import {probeMessengerIdentity} from './messenger-identity-readonly.js';
 // Protected, read-only AI operations status. NEVER calls AI, publishes, or changes D1.
 const HEADERS = {'cache-control':'no-store','content-type':'application/json; charset=utf-8','x-content-type-options':'nosniff'};
 const respond = (value,status=200) => Response.json(value,{status,headers:HEADERS});
@@ -35,13 +36,26 @@ function holdOnQuotaError(error,db) {
 }
 
 
-export async function aiOperationsReadiness(request,env,{authenticate}={}) {
+export async function aiOperationsReadiness(request,env,{authenticate,messengerProbe=probeMessengerIdentity}={}) {
   if(request?.method!=='GET')return denied('method_not_allowed',405);
   if(typeof authenticate!=='function')return denied('authentication_unavailable',503);
   let person;
   try { person=await authenticate(request,env); }
   catch { return denied('access_required',401); }
   if(!ROLES.has(person?.role)||Number(person?.active)!==1)return denied('role_denied',403);
+  const params=new URL(request.url).searchParams;
+  if(params.has('probeMessenger')){
+    // Explicit owner-only diagnostic, separate from the aggregate D1 status.
+    // Same-origin custom header opt-in; no scheduler, no customer content.
+    if(person.role!=='owner')return denied('messenger_probe_owner_required',403);
+    const origin=request.headers.get('origin');
+    if(params.getAll('probeMessenger').length!==1||params.get('probeMessenger')!=='1'
+      ||params.has('recoveryPost')||request.headers.get('x-xjw-messenger-probe')!=='1'
+      ||request.headers.get('sec-fetch-site')==='cross-site'
+      ||(origin&&origin!==new URL(request.url).origin))
+      return denied('messenger_probe_explicit_opt_in_required',400);
+    return respond(await messengerProbe(env));
+  }
   if(typeof env?.DB?.prepare!=='function')return denied('d1_unavailable',503);
   if((d1QuotaPause.get(env.DB)||0)>Date.now())return quotaDenied(env.DB);
   let rows;
