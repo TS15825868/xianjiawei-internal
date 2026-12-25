@@ -459,3 +459,34 @@ test('Messenger identity UI makes only explicit opt-in requests and never labels
  assert.equal(calls,0);await button.click();assert.equal(calls,1);assert.match(output.textContent,/官方網址及名稱：相符/);assert.match(output.textContent,/發布回執：未證實/);assert.match(output.textContent,/權限及實際收發尚未驗證/);
  data.messengerPermissionVerified=true;await button.click();assert.match(output.textContent,/暫時無法完成/);assert.match(output.textContent,/尚未驗證/);
 });
+
+test('Messenger identity diagnostic labels only existing safe status enums and integer HTTP, fail closed on unknown and non-owner',async()=>{
+ const {readFile}=await import('node:fs/promises'),{runInNewContext}=await import('node:vm');
+ const html=await readFile(new URL('../social-support.html',import.meta.url),'utf8');
+ const script=html.match(/<script id="messenger-identity-probe-script">([\s\S]*?)<\/script>/)[1];
+ const button={disabled:false,addEventListener:(_,fn)=>button.click=fn},output={textContent:''};
+ const safe={ok:true,readOnly:true,externalEvidenceConflict:true,customerDataRead:false,customerSend:false,autoReplyEnabled:false,messengerPermissionVerified:false,profileProbePerformed:false,liveWebhookVerified:false,writes:0,modelCalls:0};
+ let response;
+ runInNewContext(script,{document:{getElementById:id=>id==='check-messenger-identity'?button:output},fetch:async()=>response});
+ for(const [status,httpStatus,expected] of [
+  ['identity_request_denied',403,/Meta 拒絕帳號身分核對（HTTP 403）/],
+  ['identity_request_denied','403<script>',/Meta 拒絕帳號身分核對。/],
+  ['identity_request_denied',5000,/Meta 拒絕帳號身分核對。/],
+  ['identity_response_invalid',200,/帳號身分資料格式無法核實/],
+  ['identity_timeout_or_network_error',undefined,/逾時或連線異常/],
+  ['invalid_graph_version',undefined,/版本設定不符合格式/],
+  ['token_missing',undefined,/缺少既有帳號授權設定/],
+  ['UNKNOWN_PRIVATE_STATUS',undefined,/ERP 核對狀態無法辨識/]
+ ]){
+  response={ok:true,json:async()=>({...safe,status,httpStatus,error:'PRIVATE_MESSAGE',id:'PRIVATE_ID',token:'PRIVATE_TOKEN'})};
+  await button.click();assert.match(output.textContent,expected);
+  assert.match(output.textContent,/Messenger 權限及實際收發尚未驗證/);
+  assert.doesNotMatch(output.textContent,/PRIVATE_|<script>|HTTP 5000/);
+ }
+ response={status:403,ok:false,json:()=>assert.fail('no error response body read')};
+ await button.click();assert.match(output.textContent,/僅業主可執行此核對/);assert.match(output.textContent,/尚未驗證/);
+ response={ok:false,status:502,json:()=>assert.fail('no error response body read')};await button.click();assert.match(output.textContent,/ERP 核對介面暫時無法完成（HTTP 502）/);
+ response={ok:true,json:async()=>{throw Error('PRIVATE_PARSE')}};await button.click();assert.match(output.textContent,/ERP 核對回應格式異常/);assert.doesNotMatch(output.textContent,/PRIVATE/);
+ for(const body of [null,[],{...safe,customerSend:true},{...safe,ok:false}]){response={ok:true,json:async()=>body};await button.click();assert.match(output.textContent,/ERP 核對回應未通過安全驗證/);assert.match(output.textContent,/尚未驗證/);}
+ response={ok:false,status:'PRIVATE_STATUS'};await button.click();assert.doesNotMatch(output.textContent,/PRIVATE|HTTP/);
+});
