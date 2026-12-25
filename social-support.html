@@ -40,7 +40,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 @media(max-width:560px){.reply-intent-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.reply-intent-cards{grid-template-columns:1fr}}
 .panel h2{scroll-margin-top:18px}
-#antler-fields{margin:12px 0 18px;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+#antler-fields,#antler-followup-fields{margin:12px 0 18px;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
 #antler-fields input[type="text"]{width:100%;box-sizing:border-box;padding:13px;border:1px solid #b2bbca;border-radius:12px;font:inherit;font-size:17px;min-height:48px}
 #antler-fields input:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
 .antler-confirm-label{display:flex;align-items:flex-start;gap:9px;min-height:48px}
@@ -60,7 +60,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <nav class="quick-grid" aria-label="客服工作快選">
 <a href="#product-draft-heading"><strong>查商品成分或規格</strong><span>依正式產品資料整理短稿</span></a>
 <a href="#reply-shortcuts-heading"><strong>複製社群回覆</strong><span>依平台和情境挑一則短稿</span></a>
-<a href="#antler-quote-heading"><strong>鹿角原料個別報價</strong><span>同一筆詢問與照片接續</span></a>
+<a href="#antler-quote-heading"><strong>鹿角原料個別報價</strong><span>同一筆詢問、報價與配送接續</span></a>
 <a href="#handoff-heading"><strong>查看 LINE 待接手</strong><span>只在點選查詢後讀取紀錄</span></a>
 <a href="#ai-ops-heading"><strong>檢查 AI 營運</strong><span>看待審與串接狀態</span></a>
 </nav>
@@ -108,7 +108,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <h2 id="antler-quote-heading" tabindex="-1">鹿角原料｜同一筆詢問與個別報價</h2>
 <p>同一筆詢問後來收到照片時，直接接續，不重新招呼或要求改用 LINE。照片、重量或單價任一未核對，都不推測現貨或報價。</p>
 <div class="field"><label for="antler-channel">回覆管道</label><select id="antler-channel"><option value="public">公開留言</option><option value="private">已確認為私訊</option></select></div>
-<div class="field"><label for="antler-stage">同一筆詢問的進度</label><select id="antler-stage"><option value="stock">初次詢問現貨，未核對</option><option value="photo">已收到照片，未核對</option><option value="quote">核對您詢問的鹿角重量及單價</option></select></div>
+<div class="field"><label for="antler-stage">同一筆詢問的進度</label><select id="antler-stage"><option value="stock">初次詢問現貨，未核對</option><option value="photo">已收到照片，未核對</option><option value="quote">核對您詢問的鹿角重量及單價</option><option value="fulfillment">買家已接受報價，追問照片、長度與配送</option></select></div>
 <fieldset id="antler-fields" disabled><legend>人工核對後填寫（不帶預設值）</legend>
 <div class="field"><label for="antler-jin">重量：台斤（整數）</label><input id="antler-jin" type="text" inputmode="numeric" autocomplete="off" aria-describedby="antler-units"></div>
 <div class="field"><label for="antler-liang">重量：兩（0 至 15）</label><input id="antler-liang" type="text" inputmode="numeric" autocomplete="off" aria-describedby="antler-units"></div>
@@ -119,6 +119,12 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <label class="antler-confirm-label"><input id="antler-final-confirm" type="checkbox"> 我已另外核對上述人工最終報價。</label>
 <label class="antler-confirm-label"><input id="antler-confirm" type="checkbox"> 我已核對您詢問的鹿角、實際可售狀況、重量單位及單價。</label>
 <p class="caption">精確計算，不自動四捨五入。若另有人工確認的最終報價，須另行填入與勾選；公開留言不產生價格草稿。</p></fieldset>
+<fieldset id="antler-followup-fields" disabled hidden><legend>接受報價後的私訊接續</legend>
+<div class="field"><label for="antler-followup-quantity">照片及長度需求（人工選擇）</label><select id="antler-followup-quantity">
+<option value="">請選擇顧客實際需求</option><option value="pair">已確認是兩支，要攤開拍照並分別量長度</option><option value="general">一般需求或支數未指定，拍照並量好長度</option>
+</select></div>
+<label class="antler-confirm-label"><input id="antler-followup-confirm" type="checkbox"> 我已確認為同一筆私訊、買家接受報價，且能到倉庫補拍及量長度。</label>
+<p class="caption">只先詢問收件縣市及區域，不收完整地址；運費由買家負擔，配送方式及運費尚待確認，北部親送也只是可另行確認的選項。此處不報運費金額、不承諾配送、不建立訂單。</p></fieldset>
 <div id="antler-draft" class="result" aria-live="polite"></div>
 <div class="actions"><button id="antler-copy" type="button" class="secondary" disabled>複製鹿角回覆短稿</button><button id="antler-reset" type="button" class="secondary">清空這筆詢問</button></div>
 <p id="antler-note" role="status" class="caption"></p>
@@ -356,6 +362,7 @@ render();
 'use strict';
 const get=id=>document.getElementById('antler-'+id);
 const channel=get('channel'),stage=get('stage'),fields=get('fields'),jin=get('jin'),liang=get('liang'),rate=get('rate'),final=get('final'),finalConfirm=get('final-confirm'),confirm=get('confirm'),draft=get('draft'),copy=get('copy'),reset=get('reset'),note=get('note');
+const followupFields=get('followup-fields'),followupQuantity=get('followup-quantity'),followupConfirm=get('followup-confirm');
 const values=[jin,liang,rate,final];
 let revision=0;
 const notReady=(message)=>({text:'',note:message});
@@ -379,6 +386,13 @@ function build(){
  if(!['private','public'].includes(channel.value))return notReady('未確認回覆管道。');
  if(stage.value==='stock')return {text:'目前尚未核對鹿角現貨，方便提供您詢問的鹿角照片或規格嗎？',note:'接續原詢問，未確認前不承諾現貨。'};
  if(stage.value==='photo')return {text:'照片有收到，我先確認您詢問的鹿角、重量及價格。',note:'同一筆詢問接續，不重新招呼、不另開轉介；未核對不承諾現貨或保留。'};
+ if(stage.value==='fulfillment'){
+  if(channel.value!=='private')return notReady('接受報價後的照片與配送接續僅供已確認的私訊使用。');
+  if(!['pair','general'].includes(followupQuantity.value))return notReady('請先選擇顧客實際的照片及長度需求，不推測支數。');
+  if(!followupConfirm.checked)return notReady('請人工確認為同一筆私訊、買家已接受報價，且能補拍及量長度。');
+  const photos=followupQuantity.value==='pair'?'將兩支鹿角攤開拍照，並分別量好長度':'將您詢問的鹿角拍照，並量好長度';
+  return {text:'好的，我去倉庫時會'+photos+'給您參考。請問您在哪個縣市及區域呢？運費另計，待確認適合的配送方式及運費後再告知您，謝謝您。',note:'人工接續草稿：先詢問縣市與區域，運費由買家負擔；不承諾庫存、保留、運費金額、配送方式或時程。'};
+ }
  if(stage.value!=='quote')return notReady('請先核對詢問進度。');
  if(channel.value!=='private')return notReady('公開留言不提供個別價格；先以人工方式確認是否為私訊。');
  const j=integer(jin.value),l=integer(liang.value),p=integer(rate.value);
@@ -394,6 +408,9 @@ function build(){
 function render(){
  revision++;
  fields.disabled=stage.value!=='quote'||channel.value!=='private';
+ fields.hidden=stage.value==='fulfillment';
+ followupFields.hidden=stage.value!=='fulfillment';
+ followupFields.disabled=stage.value!=='fulfillment'||channel.value!=='private';
  const result=build();
  draft.textContent=result.text||'確認後才產生可複製短稿。';
  note.textContent=result.note+(result.text?'':' 請勿貼上先前已複製的文字。');
@@ -401,10 +418,12 @@ function render(){
 }
 function invalidate(){confirm.checked=false;finalConfirm.checked=false;render();}
  for(const el of values)el.addEventListener('input',invalidate);
-function clearValues(){for(const el of values)el.value='';confirm.checked=false;finalConfirm.checked=false;}
+function clearValues(){for(const el of values)el.value='';confirm.checked=false;finalConfirm.checked=false;followupQuantity.value='';followupConfirm.checked=false;}
 for(const el of [channel,stage])el.addEventListener('change',()=>{clearValues();render();});
 confirm.addEventListener('change',render);
 finalConfirm.addEventListener('change',render);
+followupQuantity.addEventListener('change',()=>{followupConfirm.checked=false;render();});
+followupConfirm.addEventListener('change',render);
 reset.addEventListener('click',()=>{clearValues();stage.value='stock';channel.value='public';render();});
 copy.addEventListener('click',async()=>{
  const result=build();if(!result.text)return;
