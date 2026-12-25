@@ -168,3 +168,81 @@ console.log('PASS 83 posts across 21 bounded batches; complete cache; truncated 
   assert.equal(bound&&old,old,'dedup threshold must remain exactly equivalent');
  }
 }
+
+// Only exact server-decorated partial public receipt holds are outside the
+// automatic visible scope. No hold is a quality pass; full-history scanning
+// and all actionable-version checks remain unchanged.
+{
+ const app=fs.readFileSync(new URL('../assets/js/publishing-app-v2.js',import.meta.url),'utf8');
+ assert.match(app,/const partialHold=post\.partial_public_receipt_hold\?\.partial===true/);
+ assert.match(app,/data-partial-public-receipt-hold="1"/);
+ const nodes=new Map(),calls=[],warnings=[];
+ const root={querySelector(sel){return nodes.get(sel)||null},appendChild(n){for(const k of Object.keys(n.dataset))nodes.set('[data-'+k.replace(/[A-Z]/g,x=>'-'+x.toLowerCase())+']',n)}};
+ const makeChip=()=>({dataset:{},textContent:'',className:'',remove(){for(const [k,v] of nodes)if(v===this)nodes.delete(k)}});
+ const makeCard=(id,held=false,version='v1')=>{
+   const action={dataset:{contentAuditDisabled:'1'},disabled:true,title:'圖文檢查中'};
+   let removed=0;
+   const extension={remove(){removed++}};
+   return {id,action,box:{className:'xjw-warning',innerHTML:'外部發布回執核對中｜僅供查看'},pill:{textContent:'待審核'},removed:()=>removed,
+    dataset:{status:'pending_review',auditUpdatedAt:version,contentAudit:'pending',...(held?{partialPublicReceiptHold:'1',externalPublishedHold:'1'}:{})},
+    querySelector(sel){if(sel==='[data-post-view]')return {dataset:{postView:id}};if(sel==='.status-pill')return this.pill;if(sel==='.xjw-danger,.xjw-warning,.xjw-ok')return this.box;return null},
+    querySelectorAll(sel){return sel.includes('[data-post-approve-now]')?[action]:sel.includes('[data-ai-evidence]')?[extension]:[]}};
+ };
+ let cards=[],mode='normal',resolve,reject;
+ const doc={documentElement:{dataset:{}},querySelectorAll:()=>cards,querySelector:sel=>root.querySelector(sel),getElementById:id=>id==='readinessSummary'?root:null,createElement:makeChip};
+ const response=(id,version='v1',ok=true)=>({items:[{id,ok,errors:ok?[]:['不合格'],post_status:'pending_review',post_updated_at:version,quality_flow:{state:'AI_EVIDENCE_REQUIRED',quality_complete:false,reason:'缺證'}}],total:1,problem_count:ok?0:1});
+ const sandbox={document:doc,console:{warn(...args){warnings.push(args)}},Date,Set,Number,Error,encodeURIComponent,esc:String,api:async path=>{
+   calls.push(path);
+   const id=new URL('https://example.test'+path).searchParams.get('ids');
+   if(mode==='wait')return new Promise((res,rej)=>{resolve=res;reject=rej});
+   if(mode==='error')throw Error('HTTP 503');
+   return response(id,mode==='stale'?'old':'v1');
+ }};
+ vm.createContext(sandbox);
+ vm.runInContext(isolate('  function validateAudit(', '  async function submitForReview(')+';this.auditVisible=auditVisible;this.applyAudit=applyAudit;',sandbox);
+ const chip=()=>nodes.get('[data-visible-content-audit]');
+ const quality=()=>nodes.get('[data-ai-quality-flow-summary]');
+ const error=()=>nodes.get('[data-content-audit-error]');
+ const held=makeCard('old-external',true,'missing-version');
+ cards=[held];await sandbox.auditVisible();
+ assert.equal(calls.length,0,'held-only scope never needs content-audit API');
+ assert.equal(held.dataset.contentAudit,'held');
+ assert.equal(held.action.disabled,true);
+ assert.ok(held.removed()>0);
+ assert.match(chip().textContent,/1 篇回執待核對（僅供查看；不列入圖文檢查）/);
+ assert.doesNotMatch(chip().className,/\bok\b/);
+ assert.equal(quality(),undefined);assert.equal(error(),undefined);
+ sandbox.applyAudit(response(held.id,'missing-version').items[0]);
+ assert.equal(held.dataset.contentAudit,'held','even a late exact-version success does not release a server-decorated hold');
+ assert.equal(held.action.disabled,true);
+ assert.match(held.box.innerHTML,/僅供查看/);
+ const normal=makeCard('normal');cards=[held,normal];
+ await sandbox.auditVisible();
+ assert.match(calls.at(-1),/\?ids=normal$/);
+ assert.equal(normal.dataset.contentAudit,'ok');assert.equal(normal.action.disabled,false);
+ assert.equal(held.dataset.contentAudit,'held');assert.equal(held.action.disabled,true);
+ assert.match(chip().textContent,/0／1 篇需修正.*1 篇回執待核對/);
+ assert.match(quality().textContent,/不含回執待核對稿.*0／1/);
+ // Genuine version-mismatch still fails closed for every eligible card.
+ mode='stale';cards=[held,makeCard('new-normal')];await sandbox.auditVisible();
+ assert.equal(cards[1].dataset.contentAudit,'blocked');assert.ok(cards[1].action.disabled);
+ assert.equal(held.dataset.contentAudit,'held');assert.ok(error());
+ assert.equal(quality(),undefined);
+ // Switching to held-only clears stale error/quality and makes no call.
+ const count=calls.length;cards=[held];await sandbox.auditVisible();assert.equal(calls.length,count);
+ assert.equal(error(),undefined);assert.equal(quality(),undefined);assert.equal(held.dataset.contentAudit,'held');
+ // A filter switch while a request is in flight cannot show the old error.
+ mode='wait';const other=makeCard('pending');cards=[other];const pending=sandbox.auditVisible();
+ assert.ok(other.action.disabled);cards=[held];const filtered=sandbox.auditVisible();
+ reject(Error('HTTP 503'));mode='normal';await pending;await filtered;
+ assert.equal(error(),undefined);assert.equal(held.dataset.contentAudit,'held');
+ assert.match(chip().textContent,/回執待核對/);
+ // A newly rendered same ID/version with no server hold must be audited.
+ const fresh=makeCard(held.id,false,held.dataset.auditUpdatedAt);cards=[fresh];
+ mode='stale';await sandbox.auditVisible();
+ assert.match(calls.at(-1),/\?ids=old-external$/);
+ assert.equal(fresh.dataset.contentAudit,'blocked');assert.ok(fresh.action.disabled);
+ cards=[];await sandbox.auditVisible();assert.equal(error(),undefined);assert.equal(chip(),undefined);
+ assert.equal(warnings.length,2,'only genuine current-scope version mismatches warned');
+ console.log('PASS held-only/mixed visible scopes, no false PASS, stale current version fails closed, filter-race error ignored, hold change invalidates cache');
+}
