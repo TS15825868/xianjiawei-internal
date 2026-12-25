@@ -57,7 +57,7 @@ async function api(path,options={}){
     });
     const raw=await res.text();
     if((res.headers.get('content-type')||'').includes('text/html')||/^\s*<!doctype html/i.test(raw)){
-      throw new Error('登入狀態已失效，請重新整理並完成 Cloudflare Access 登入。');
+      throw new Error(res.status>=500?'系統暫時無法讀取資料（HTTP '+res.status+'），未開啟編輯；請稍後再試。':'登入狀態已失效，請重新整理並完成 Cloudflare Access 登入。');
     }
     let data=raw;
     try{data=raw?JSON.parse(raw):null}catch{}
@@ -609,7 +609,7 @@ async function openExistingPostForm(id,button){
     const latest=await api(`/posts/${encodeURIComponent(id)}`,{timeout:12000});
     if(!latest||latest.id!==id||!Array.isArray(latest.media_set)||!latest.updated_at)
       throw Error('未取得完整貼文版本，未開啟編輯。請重新載入後再試。');
-    if(latest.published_at||['published','archived','manual_required','scheduled'].includes(latest.status))
+    if(latest.partial_public_receipt_hold||latest.published_at||['published','archived','manual_required','scheduled'].includes(latest.status))
       throw Error('已排程、發布、封存或人工接手的貼文不可編輯。');
     openPostForm(latest);
   }catch(error){

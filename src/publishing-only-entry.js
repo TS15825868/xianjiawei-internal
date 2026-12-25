@@ -2,6 +2,7 @@ import app from './production-entry.js';
 import { VERSION as REVIEW_GATE_VERSION } from './publishing-review-gate-entry.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { publisherConfiguration } from './social-publisher.js';
+import { mapPost } from './worker.js';
 
 const VERSION='20260817-publishing-center-app-v4-resilient-fast-access';
 const UI_RUNTIME='publishing-center-app';
@@ -143,6 +144,18 @@ async function fastPostList(request,env){
 }
 async function fastMe(request,env){const profile=await verifyResilientAccess(request,env);return json({...profile,role_label:roleLabel(profile.role),fast_api:FAST_READ_VERSION});}
 async function fastPlatformAuthorization(request,env){await verifyResilientAccess(request,env);return json({...publisherConfiguration(env),fast_api:FAST_READ_VERSION});}
+async function fastPostDetail(request,env,id){
+  await verifyResilientAccess(request,env);
+  const row=await withTimeout(env.DB.prepare('SELECT * FROM social_posts WHERE id=? LIMIT 1').bind(id).first(),D1_TIMEOUT_MS,'D1 貼文版本讀取暫時逾時');
+  if(!row)return json({error:'找不到貼文'},404);
+  // Never convert missing or damaged ordered original media to an empty list.
+  if(!Object.hasOwn(row,'media_set_json')||!row.updated_at)return json({error:'未取得完整貼文版本，資料尚未就緒'},503);
+  let media;
+  try{media=JSON.parse(row.media_set_json||'[]')}catch{return json({error:'無法讀取完整輪播資料，未開啟編輯'},503)}
+  if(!Array.isArray(media))return json({error:'無法讀取完整輪播資料，未開啟編輯'},503);
+  const {withPartialPublicReceiptHolds}=await import('./external-published-receipt-holds.js');
+  return json((await withPartialPublicReceiptHolds(env,[mapPost(row)]))[0]);
+}
 function fastReadError(error){
   const message=clean(error?.message||error);
   const status=/登入|Access|帳號|憑證|電子郵件/.test(message)?401:/D1|database|資料庫/i.test(message)?503:500;
@@ -180,6 +193,8 @@ export default{
     }
     if(request.method==='GET'&&path==='/api/me'){try{return await fastMe(request,env)}catch(error){return fastReadError(error)}}
     if(request.method==='GET'&&path==='/api/posts'){try{return await fastPostList(request,env)}catch(error){return fastReadError(error)}}
+    const detailMatch=path.match(/^\/api\/posts\/([^/]+)$/);
+    if(request.method==='GET'&&detailMatch&&path!=='/api/posts/content-audit'){try{return await fastPostDetail(request,env,decodeURIComponent(detailMatch[1]))}catch(error){return fastReadError(error)}}
     if(request.method==='GET'&&path==='/api/platform-authorization'){try{return await fastPlatformAuthorization(request,env)}catch(error){return fastReadError(error)}}
     const response=await app.fetch(request,env,ctx);
     if(request.method==='GET'&&['/healthz','/healthz/core'].includes(path)){
