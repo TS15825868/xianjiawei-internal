@@ -48,12 +48,14 @@
     chip.className=`readiness-chip ${problem?'bad':'ok'}`;
     chip.innerHTML=`<strong>全庫圖文完整檢查</strong><small>${problem?`${problem}／${total} 篇需修正`:`${total} 篇自動檢查通過`}</small>`;
   }
-  function visibleAuditSummary(problem,total){
+  function visibleAuditSummary(problem,total,held=0){
     const root=document.getElementById('readinessSummary');if(!root)return;
     let chip=root.querySelector('[data-visible-content-audit]');
     if(!chip){chip=document.createElement('span');chip.dataset.visibleContentAudit='1';root.appendChild(chip)}
-    chip.className='readiness-chip '+(problem===null||problem?'bad':'ok');
-    chip.textContent=problem===null?'目前可見貼文檢查未完成':'目前可見貼文：'+problem+'／'+total+' 篇需修正（對照完整歷史）';
+    chip.className='readiness-chip '+(problem===null||problem?'bad':held?'':'ok');
+    const holdNote=held?held+' 篇回執待核對（僅供查看；不列入圖文檢查）':'';
+    const result=problem===null?'目前可見貼文檢查未完成':total?'目前可見貼文：'+problem+'／'+total+' 篇需修正（對照完整歷史）':'';
+    chip.textContent=result?[result,holdNote].filter(Boolean).join('；'):'目前可見貼文：'+holdNote;
   }
   const AUDIT_ACTIONS='[data-post-status="pending_review"],[data-post-status="approved"],[data-post-schedule],[data-post-publish-now],[data-post-approve-now]';
   function lockAuditActions(card,message){
@@ -68,8 +70,18 @@
   function restoreAction(button){
     button.disabled=Boolean(button.dataset.contentAuditDisabled||button.dataset.xjwSafetyDisabled||button.dataset.xjwPlatformDisabled||button.dataset.xjwOfflineDisabled||button.dataset.xjwActionBusy);
   }
+  // This flag is rendered from the server's exact partial-public-receipt hold.
+  // A held row is read-only, not a successful audit or a released receipt.
+  const isReceiptHeld=card=>card.dataset.partialPublicReceiptHold==='1';
+  function markReceiptHeld(card){
+    card.dataset.contentAudit='held';
+    card.dataset.externalPublishedHold='1';
+    card.querySelectorAll('[data-xjw-regenerate],[data-xjw-regeneration-return],[data-ai-evidence],[data-original-review]').forEach(button=>button.remove());
+    lockAuditActions(card,'外部發布回執核對中，暫不可操作');
+  }
   function applyAudit(item){
     const card=cardFor(item.id);if(!card||!matchesCardVersion(item,card))return;
+    if(isReceiptHeld(card)){markReceiptHeld(card);return;}
     const errors=Array.isArray(item.errors)?item.errors:[];
     card.dataset.contentAudit=item.ok?'ok':'blocked';
     const flow=item.quality_flow;
@@ -159,7 +171,7 @@
   function scheduleAudit(delay=160){clearTimeout(auditTimer);auditTimer=setTimeout(auditVisible,delay)}
   function rootRemoveAuditError(){document.querySelector('[data-content-audit-error]')?.remove()}
   const getVisibleCards=()=>[...document.querySelectorAll('.publish-card,.xjw-row')];
-  const signatureFor=cards=>cards.map(card=>[card.querySelector('[data-post-view]')?.dataset?.postView||'',card.dataset.status||'',card.dataset.auditUpdatedAt||'',card.querySelector('h3')?.textContent||'',card.querySelector('.xjw-copy')?.textContent||'',card.querySelector('img')?.getAttribute('src')||'',card.querySelector('img')?.getAttribute('alt')||''].join('|')).join('||');
+  const signatureFor=cards=>cards.map(card=>[card.querySelector('[data-post-view]')?.dataset?.postView||'',card.dataset.status||'',card.dataset.auditUpdatedAt||'',card.dataset.partialPublicReceiptHold||'',card.querySelector('h3')?.textContent||'',card.querySelector('.xjw-copy')?.textContent||'',card.querySelector('img')?.getAttribute('src')||'',card.querySelector('img')?.getAttribute('alt')||''].join('|')).join('||');
   let activeVisibleSignature='';
   async function auditVisible(){
     const signature=signatureFor(getVisibleCards());
@@ -178,17 +190,38 @@
     if(maintenanceReadonly())return;
     const run=++auditRun;
     const cards=getVisibleCards();
-    const ids=cards.map(card=>card.querySelector('[data-post-view]')?.dataset?.postView||'').filter(Boolean);
-    if(!ids.length)return;
     const signature=signatureFor(cards);
-    if(signature===lastAuditSignature&&Date.now()-lastAuditAt<60000&&cards.every(card=>card.dataset.contentAudit==='ok'||card.dataset.contentAudit==='blocked'))return;
-    if(signature!==lastAuditSignature){fullAuditCache={at:0,result:null};document.querySelector("[data-content-audit-summary]")?.remove();}
-    // On a fresh scan or recreated cards, lock before the first async request.
-    cards.forEach(card=>{card.dataset.contentAudit='pending';lockAuditActions(card,'圖文檢查中，請稍候');});
+    const heldCards=cards.filter(isReceiptHeld);
+    const selectedCards=cards.filter(card=>!isReceiptHeld(card));
+    const ids=selectedCards.map(card=>card.querySelector('[data-post-view]')?.dataset?.postView||'').filter(Boolean);
+    if(signature!==lastAuditSignature){
+      fullAuditCache={at:0,result:null};
+      document.querySelector("[data-content-audit-summary]")?.remove();
+      document.querySelector('[data-visible-content-audit]')?.remove();
+      document.querySelector('[data-ai-quality-flow-summary]')?.remove();
+      rootRemoveAuditError();
+    }
+    heldCards.forEach(markReceiptHeld);
+    if(!ids.length){
+      rootRemoveAuditError();
+      document.querySelector('[data-ai-quality-flow-summary]')?.remove();
+      if(heldCards.length)visibleAuditSummary(0,0,heldCards.length);
+      else document.querySelector('[data-visible-content-audit]')?.remove();
+      lastAuditSignature=signature;lastAuditAt=Date.now();
+      visibleAuditCache={signature:"",at:0,result:null};
+      return;
+    }
+    if(signature===lastAuditSignature&&Date.now()-lastAuditAt<60000&&selectedCards.every(card=>card.dataset.contentAudit==='ok'||card.dataset.contentAudit==='blocked'))return;
+    // Only the selected, non-held cards are eligible for visible audit results.
+    // The server still checks all archived/active history for these IDs; fullAudit is untouched.
+    selectedCards.forEach(card=>{card.dataset.contentAudit='pending';lockAuditActions(card,'圖文檢查中，請稍候');});
     try{
       if(fullAuditInFlight)await fullAuditInFlight.catch(()=>null);
       const cached=visibleAuditCache.signature===signature&&Date.now()-visibleAuditCache.at<60000?visibleAuditCache.result:null;
       const visibleResult=cached||await auditIds(ids);
+      // A changed filter or rerender can supersede this request. Do not show
+      // a stale scope's error or apply its result to the new scope.
+      if(signature!==signatureFor(getVisibleCards()))return;
       const matchesVisible=()=>ids.every(id=>matchesCardVersion(visibleResult.items.find(item=>item.id===id),cardFor(id)));
       if(!matchesVisible())throw new Error('貼文版本已變更，請重新整理');
       visibleAuditCache={signature,at:Date.now(),result:visibleResult};
@@ -196,21 +229,22 @@
       if(run!==auditRun)return;
       rootRemoveAuditError();
       (visibleResult.items||[]).forEach(applyAudit);
-      visibleAuditSummary(visibleResult.problem_count,visibleResult.total);
+      visibleAuditSummary(visibleResult.problem_count,visibleResult.total,heldCards.length);
       const qualityItems=visibleResult.items.filter(i=>i.quality_flow&&i.quality_flow.state!=='NOT_IN_REVIEW');
       const qualityDone=qualityItems.filter(i=>i.quality_flow.quality_complete).length;
       const root=document.getElementById('readinessSummary');
-      if(root){let chip=root.querySelector('[data-ai-quality-flow-summary]');if(!chip){chip=document.createElement('span');chip.dataset.aiQualityFlowSummary='1';root.appendChild(chip)}chip.className='readiness-chip '+(qualityDone===qualityItems.length?'ok':'');chip.textContent='目前可見貼文 AI品質流程完成 '+qualityDone+'／'+qualityItems.length+'（不等於發布授權）';}
+      if(root){let chip=root.querySelector('[data-ai-quality-flow-summary]');if(!chip){chip=document.createElement('span');chip.dataset.aiQualityFlowSummary='1';root.appendChild(chip)}chip.className='readiness-chip '+(qualityDone===qualityItems.length?'ok':'');chip.textContent='目前可見貼文'+(heldCards.length?'（不含回執待核對稿）':'')+' AI品質流程完成 '+qualityDone+'／'+qualityItems.length+'（不等於發布授權）';}
     }catch(error){
-      if(run!==auditRun)return;
-      console.warn('全庫圖文完整檢查暫時無法載入',error);
+      if(run!==auditRun||signature!==signatureFor(getVisibleCards()))return;
+      console.warn('目前可見貼文圖文檢查暫時無法載入',error);
       lastAuditSignature="";lastAuditAt=0;visibleAuditCache={signature:"",at:0,result:null};
-      visibleAuditSummary(null,cards.length);
+      visibleAuditSummary(null,selectedCards.length,heldCards.length);
+      document.querySelector('[data-ai-quality-flow-summary]')?.remove();
       const root=document.getElementById('readinessSummary');
       let warning=root?.querySelector('[data-content-audit-error]');
       if(root&&!warning){warning=document.createElement('span');warning.dataset.contentAuditError='1';warning.className='readiness-chip bad';root.appendChild(warning)}
       if(warning)warning.textContent='圖文檢查暫時無法完成，請重新整理後再審核或發布';
-      cards.forEach(card=>{
+      selectedCards.forEach(card=>{
         card.dataset.contentAudit='blocked';
         lockAuditActions(card,'圖文檢查尚未完成，請重新整理後重試');
       });
