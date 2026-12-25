@@ -476,7 +476,7 @@ test('Messenger identity diagnostic labels only existing safe status enums and i
   ['identity_timeout_or_network_error',undefined,/逾時或連線異常/],
   ['invalid_graph_version',undefined,/版本設定不符合格式/],
   ['token_missing',undefined,/缺少既有帳號授權設定/],
-  ['UNKNOWN_PRIVATE_STATUS',undefined,/暫時無法完成/]
+  ['UNKNOWN_PRIVATE_STATUS',undefined,/ERP 核對狀態無法辨識/]
  ]){
   response={ok:true,json:async()=>({...safe,status,httpStatus,error:'PRIVATE_MESSAGE',id:'PRIVATE_ID',token:'PRIVATE_TOKEN'})};
   await button.click();assert.match(output.textContent,expected);
@@ -485,5 +485,8 @@ test('Messenger identity diagnostic labels only existing safe status enums and i
  }
  response={status:403,ok:false,json:()=>assert.fail('no error response body read')};
  await button.click();assert.match(output.textContent,/僅業主可執行此核對/);assert.match(output.textContent,/尚未驗證/);
- response={ok:false,status:502,json:()=>assert.fail('no error response body read')};await button.click();assert.match(output.textContent,/暫時無法完成/);
+ response={ok:false,status:502,json:()=>assert.fail('no error response body read')};await button.click();assert.match(output.textContent,/ERP 核對介面暫時無法完成（HTTP 502）/);
+ response={ok:true,json:async()=>{throw Error('PRIVATE_PARSE')}};await button.click();assert.match(output.textContent,/ERP 核對回應格式異常/);assert.doesNotMatch(output.textContent,/PRIVATE/);
+ for(const body of [null,[],{...safe,customerSend:true},{...safe,ok:false}]){response={ok:true,json:async()=>body};await button.click();assert.match(output.textContent,/ERP 核對回應未通過安全驗證/);assert.match(output.textContent,/尚未驗證/);}
+ response={ok:false,status:'PRIVATE_STATUS'};await button.click();assert.doesNotMatch(output.textContent,/PRIVATE|HTTP/);
 });

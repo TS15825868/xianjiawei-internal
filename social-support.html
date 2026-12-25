@@ -449,9 +449,15 @@ button.addEventListener('click',async()=>{
  try{
   const r=await fetch('/api/ai-ops/readiness?probeMessenger=1',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{'X-XJW-Messenger-Probe':'1'}});
   if(r.status===403){output.textContent='僅業主可執行此核對。'+hold;return;}
-  if(!r.ok)throw Error('probe unavailable');
-  const d=await r.json();
-  if(d.ok!==true||d.readOnly!==true||d.externalEvidenceConflict!==true||d.customerDataRead!==false||d.customerSend!==false||d.autoReplyEnabled!==false||d.messengerPermissionVerified!==false||d.profileProbePerformed!==false||d.liveWebhookVerified!==false||d.writes!==0||d.modelCalls!==0)throw Error('untrusted response');
+  if(!r.ok){
+   const http=Number.isInteger(r.status)&&r.status>=100&&r.status<=599?'（HTTP '+r.status+'）':'';
+   output.textContent='ERP 核對介面暫時無法完成'+http+'。'+hold;return;
+  }
+  let d;
+  try{d=await r.json()}catch{output.textContent='ERP 核對回應格式異常，暫時無法完成。'+hold;return;}
+  if(!d||typeof d!=='object'||Array.isArray(d)||d.ok!==true||d.readOnly!==true||d.externalEvidenceConflict!==true||d.customerDataRead!==false||d.customerSend!==false||d.autoReplyEnabled!==false||d.messengerPermissionVerified!==false||d.profileProbePerformed!==false||d.liveWebhookVerified!==false||d.writes!==0||d.modelCalls!==0){
+   output.textContent='ERP 核對回應未通過安全驗證，暫時無法完成。'+hold;return;
+  }
   const statuses=['external_page_identity_conflict','official_vanity_not_verified','configured_identity_mismatch','page_id_not_supported_by_evidence'];
   if(statuses.includes(d.status)){
    const official=d.canonicalMatches===true&&d.usernameMatches===true;
@@ -463,8 +469,8 @@ button.addEventListener('click',async()=>{
   }else if(d.status==='identity_response_invalid')output.textContent='Meta 帳號身分資料格式無法核實。'+hold;
   else if(d.status==='identity_timeout_or_network_error')output.textContent='Meta 帳號核對遇到逾時或連線異常。'+hold;
   else if(d.status==='invalid_graph_version')output.textContent='既有 Meta Graph API 版本設定不符合格式。'+hold;
-  else output.textContent='官方帳號核對暫時無法完成。'+hold;
- }catch{output.textContent='官方帳號核對暫時無法完成。'+hold;}
+  else output.textContent='ERP 核對狀態無法辨識，暫時無法完成。'+hold;
+ }catch{output.textContent='ERP 核對介面連線異常，暫時無法完成。'+hold;}
  finally{button.disabled=false;}
 });
 })();
