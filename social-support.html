@@ -457,6 +457,12 @@ button.addEventListener('click',async()=>{
    const official=d.canonicalMatches===true&&d.usernameMatches===true;
    output.textContent='帳號識別仍有不一致。官方網址及名稱：'+yes(official)+'；排程平台帳號：'+yes(d.metricoolIdMatches)+'；發布回執：'+yes(d.receiptPrefixMatches)+'。'+hold;
   }else if(d.status==='token_missing')output.textContent='目前缺少既有帳號授權設定。'+hold;
+  else if(d.status==='identity_request_denied'){
+   const http=Number.isInteger(d.httpStatus)&&d.httpStatus>=100&&d.httpStatus<=599?'（HTTP '+d.httpStatus+'）':'';
+   output.textContent='Meta 拒絕帳號身分核對'+http+'。此結果不代表私訊權限已確認。'+hold;
+  }else if(d.status==='identity_response_invalid')output.textContent='Meta 帳號身分資料格式無法核實。'+hold;
+  else if(d.status==='identity_timeout_or_network_error')output.textContent='Meta 帳號核對遇到逾時或連線異常。'+hold;
+  else if(d.status==='invalid_graph_version')output.textContent='既有 Meta Graph API 版本設定不符合格式。'+hold;
   else output.textContent='官方帳號核對暫時無法完成。'+hold;
  }catch{output.textContent='官方帳號核對暫時無法完成。'+hold;}
  finally{button.disabled=false;}
