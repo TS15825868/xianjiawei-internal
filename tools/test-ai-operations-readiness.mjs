@@ -335,3 +335,45 @@ test('social channel helper copies only curated safe replies and never calls a n
  await copy.handlers.click();
  assert.equal(calls,0);assert.equal(copied.length,1);
 });
+
+test('antler follow-up keeps same inquiry, and only manually confirmed private exact weights produce a quote',async()=>{
+ const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
+ const html=readFileSync(new URL('../social-support.html',import.meta.url),'utf8');
+ const body=html.match(/<script id="antler-inquiry-script">([\s\S]*?)<\/script>/)?.[1];
+ assert.ok(body);
+ const ids=['channel','stage','fields','jin','liang','rate','final','final-confirm','confirm','draft','copy','reset','note'];
+ const nodes=Object.fromEntries(ids.map(id=>[id,{value:'',checked:false,disabled:false,textContent:'',handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;}}]));
+ const {channel,stage,jin,liang,rate,final,confirm,draft,copy,reset,note,fields}=nodes;const finalConfirm=nodes['final-confirm'];
+ channel.value='public';stage.value='stock';const clipboard=[];let finishCopy;let calls=0;
+ runInNewContext(body,{document:{getElementById:id=>nodes[id.replace('antler-','')]},fetch(){calls++;throw Error('network forbidden');},navigator:{clipboard:{writeText:value=>{clipboard.push(value);return new Promise(resolve=>{finishCopy=resolve})}}}});
+ const set=(n,v,event='input')=>{n.value=v;n.handlers[event]()};
+ assert.match(draft.textContent,/尚未核對鹿角現貨/);
+ set(stage,'photo','change');
+ assert.equal(draft.textContent,'照片有收到，我先確認您詢問的鹿角、重量及價格。');
+ assert.doesNotMatch(draft.textContent,/哪一支|這支|這一支/);
+ assert.doesNotMatch(draft.textContent,/你好|LINE|NT\$|元|有現貨/);
+ set(channel,'private','change');set(stage,'quote','change');assert.equal(copy.disabled,true);
+ assert.equal(fields.disabled,false);assert.equal(rate.value,'');
+ set(jin,'4');set(liang,'5');set(rate,'1500');assert.equal(copy.disabled,true);
+ confirm.checked=true;confirm.handlers.change();
+ assert.equal(draft.textContent,'您詢問的鹿角重量 4 台斤 5 兩，單價 1,500 元／台斤，合計 6,468.75 元。');
+ assert.equal(copy.disabled,false);
+ assert.equal(final.value,'');set(final,'6500');confirm.checked=true;confirm.handlers.change();assert.equal(copy.disabled,true);
+ finalConfirm.checked=true;finalConfirm.handlers.change();assert.equal(copy.disabled,false);
+ assert.equal(draft.textContent,'您詢問的鹿角重量 4 台斤 5 兩，單價 1,500 元／台斤，合計 6,468.75 元；人工確認報價 6,500 元。');
+ set(rate,'1501');assert.equal(finalConfirm.checked,false);assert.equal(confirm.checked,false);assert.equal(copy.disabled,true);
+ set(rate,'1500');set(final,'6,500');confirm.checked=true;confirm.handlers.change();finalConfirm.checked=true;finalConfirm.handlers.change();assert.equal(copy.disabled,true);
+ set(final,'');confirm.checked=true;confirm.handlers.change();assert.equal(copy.disabled,false);
+ const pending=copy.handlers.click();
+ set(jin,'4.5');assert.equal(copy.disabled,true);assert.equal(confirm.checked,false);
+ finishCopy();await pending;assert.doesNotMatch(note.textContent,/已複製，尚未發送/);
+ for(const invalid of ['4.05','4斤5','-1','0.5','1e2','4,5']){
+  set(jin,invalid);confirm.checked=true;confirm.handlers.change();assert.equal(copy.disabled,true);
+ }
+ set(jin,'4');for(const invalid of ['16','20','-1','']){set(liang,invalid);confirm.checked=true;confirm.handlers.change();assert.equal(copy.disabled,true);}
+ set(liang,'5');set(rate,'0');confirm.checked=true;confirm.handlers.change();assert.equal(copy.disabled,true);
+ set(rate,'7');confirm.checked=true;confirm.handlers.change();assert.equal(copy.disabled,false);assert.match(draft.textContent,/合計 30.1875 元/);
+ set(channel,'public','change');assert.equal(copy.disabled,true);assert.equal(fields.disabled,true);assert.equal(rate.value,'');
+ reset.handlers.click();assert.match(draft.textContent,/尚未核對鹿角現貨/);
+ assert.equal(clipboard.length,1);assert.equal(calls,0);
+});
