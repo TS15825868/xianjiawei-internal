@@ -70,6 +70,24 @@ export const ALREADY_PUBLISHED_COPY_EVIDENCE=Object.freeze([{
     "【艋舺青山王正日｜一代又一代的萬華記憶】\n\n小老闆和表哥、表姐一起看青山王遶境啦！\n\n從白天的燈籠隊伍、騎馬陣頭，到夜晚的神轎與鞭炮聲，熟悉的萬華街道充滿熱鬧的廟會氣氛。\n\n大人們熟悉的傳統，也慢慢成為孩子們的童年記憶。\n\n仙加味自1978年在萬華起家，四代家族傳承。這片土地的人情、信仰與生活文化，也是我們品牌故事的一部分。\n\n恭祝青山靈安尊王聖誕千秋，祈願大家平安順遂。\n\n仙加味｜補養，是一種節奏。\n\n仙加味 #艋舺青山王 #青山宮 #正日遶境 #艋舺大拜拜 #萬華 #在地文化 #四代傳承"
   ],
   "source": "2026-12-03 Metricool scheduled record providers PUBLISHED and three platform analytics captions; no ERP post ID mapping verified; mediaCount 9, actual child bytes and publication timestamps not independently verified"
+},
+// Exact provider caption only; no verified mapping to the stale local draft.
+{
+  "publicationDate": "2026-12-25",
+  "metricoolIds": [
+    472848301
+  ],
+  "facebook": [
+    "https://facebook.com/1475619177921633/posts/1585207593629457"
+  ],
+  "instagram": [
+    "https://www.instagram.com/p/DhWqLzoDnW4/"
+  ],
+  "threads": [
+    "https://www.threads.com/@xianjiawei.tw/post/DhWqO8yCMkj"
+  ],
+  "copy": "有時候一天忙完，記得的都是一些小事：擦乾淨桌面、把鉛筆放回筆筒、回完手邊的訊息。\n\n仙加味小老闆今天也把工作桌一點一點收好。小鹿整理紙張，小烏龜守著收納籃，明天一坐下就知道東西在哪裡。\n\n補養，是一種節奏。你今天順手完成了哪件小事？",
+  "source": "2026-12-25 Metricool three provider PUBLISHED receipts and exact provider caption; external UUID 4946143609391040391; no ERP row content fingerprint or transferred media verified"
 }]);
 const normalizePublishedCopy=value=>String(value??'').normalize('NFC').replace(/\s+/gu,'').trim();
 const publishedCopyNorms=new Map(ALREADY_PUBLISHED_COPY_EVIDENCE.flatMap(record=>[record.copy,...(record.copyVariants||[])].map(copy=>[normalizePublishedCopy(copy),record])));
@@ -98,11 +116,12 @@ export const PARTIAL_PUBLIC_RECEIPT_HOLDS=Object.freeze([Object.freeze({
 // mapping is reconciled. Exact caption matches under a new ID and the same
 // stable UUID are also unsafe to resubmit; other posts are unaffected.
 // Old local candidates with a previously verified active external schedule.
-// The remote records were read on 2026-12-24; neither was verified published.
+// Remote schedules were initially read on 2026-12-24. The Dec 25 external
+// publication is now provider-verified, but the old local mapping is not.
 // These are exact local IDs only: another row with the UUID or similar copy
 // is not held by this rule. Retain old mappings until externally reconciled.
 export const UPCOMING_SCHEDULE_MAPPING_HOLDS=Object.freeze([
-  Object.freeze({postId:'XJW-CONV-chat-small-things-work',localMetricoolId:445764835,metricoolId:472848301,uuid:'4946143609391040391',scheduledAt:'2026-12-25T10:00:00+08:00',observedAt:'2026-12-24T14:59:00+08:00'}),
+  Object.freeze({postId:'XJW-CONV-chat-small-things-work',localMetricoolId:445764835,metricoolId:472848301,uuid:'4946143609391040391',scheduledAt:'2026-12-25T10:00:00+08:00',observedAt:'2026-12-24T14:59:00+08:00',externalPublishedDate:'2026-12-25',externalProviderPublishedVerified:true,externalProviderVerifiedPlatforms:Object.freeze(['Facebook','Instagram','Threads']),externalPublicUrls:Object.freeze({Facebook:"https://facebook.com/1475619177921633/posts/1585207593629457",Instagram:"https://www.instagram.com/p/DhWqLzoDnW4/",Threads:"https://www.threads.com/@xianjiawei.tw/post/DhWqO8yCMkj"})}),
   Object.freeze({postId:'XJW-FEST-2027-newyear-breakfast',localMetricoolId:395780595,metricoolId:472848195,uuid:'-4666029736018688758',scheduledAt:'2027-01-01T09:00:00+08:00',observedAt:'2026-12-24T08:16:00+08:00'})
 ]);
 export function upcomingScheduleMappingHold(row,link){
@@ -110,6 +129,14 @@ export function upcomingScheduleMappingHold(row,link){
   if(!id||status==='published'||status==='archived')return null;
   const record=UPCOMING_SCHEDULE_MAPPING_HOLDS.find(item=>item.postId===id);
   if(!record)return null;
+  if(record.externalProviderPublishedVerified)return{
+    id,metricoolId:record.metricoolId,scheduledAt:record.scheduledAt,observedAt:record.observedAt,
+    partial:true,kind:'external_schedule_mapping',publishedVerified:false,transferredMediaVerified:false,
+    verifiedPlatforms:[],unverifiedPlatforms:['Facebook','Instagram','Threads'],
+    externalProviderPublishedVerified:true,externalPublishedDate:record.externalPublishedDate,
+    externalProviderVerifiedPlatforms:record.externalProviderVerifiedPlatforms,externalPublicUrls:record.externalPublicUrls,
+    reason:`12/25 外部貼文（Metricool ${record.metricoolId}）三平台供應商回執均為 PUBLISHED；舊本地候選（Metricool ${record.localMetricoolId}）的正文不同，尚未核實原映射、內容指紋與外部媒體位元。外部已發布不等於此舊稿已發布；保留舊稿，不重核准、不重製、不改期、不重發，須先完成對帳。`
+  };
   return{
     id,metricoolId:record.metricoolId,scheduledAt:record.scheduledAt,observedAt:record.observedAt,
     partial:true,kind:'external_schedule_mapping',publishedVerified:false,transferredMediaVerified:false,

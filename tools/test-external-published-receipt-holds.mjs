@@ -258,7 +258,18 @@ test('exact stale December 25 and January 1 local drafts hold without claiming p
    assert.equal(held.publishedDate,undefined);
    assert.deepEqual(held.verifiedPlatforms,[]);
    assert.equal(held.scheduledAt,record.scheduledAt);
-   assert.match(held.reason,/目前尚未核實發布結果/);
+   if(record.metricoolId===472848301){
+     assert.equal(held.externalProviderPublishedVerified,true);
+     assert.equal(held.externalPublishedDate,'2026-12-25');
+     assert.deepEqual(held.externalProviderVerifiedPlatforms,['Facebook','Instagram','Threads']);
+     assert.equal(held.externalPublicUrls.Facebook,'https://facebook.com/1475619177921633/posts/1585207593629457');
+     assert.match(held.reason,/三平台供應商回執均為 PUBLISHED/);
+     assert.match(held.reason,/正文不同，尚未核實原映射、內容指紋與外部媒體位元/);
+     assert.doesNotMatch(held.reason,/尚待發布/);
+   }else{
+     assert.equal(held.externalProviderPublishedVerified,undefined);
+     assert.match(held.reason,/目前尚未核實發布結果/);
+   }
    assert.match(held.reason,/不重核准、不重製、不改期、不重發/);
   }
   assert.equal(publishedPlatformReceiptHold({...row,status:'published'}),null);
@@ -292,4 +303,18 @@ test('cron leaves only exact two stale schedule mappings untouched even after th
  const result=await syncMetricool(env,{gateState:guard,fingerprint:guard},new Date('2027-03-10T02:00:00Z'));
  assert.equal(result.ok,true);assert.equal(result.externalRequests,0);assert.equal(JSON.stringify(links),saved);
  assert.ok(!queries.some(sql=>/^(?:UPDATE|INSERT|DELETE)/i.test(sql)));
+});
+
+test('Dec 25 verified external caption locks only the exact text, not a similar copy or unrelated UUID',()=>{
+ const copy="有時候一天忙完，記得的都是一些小事：擦乾淨桌面、把鉛筆放回筆筒、回完手邊的訊息。\n\n仙加味小老闆今天也把工作桌一點一點收好。小鹿整理紙張，小烏龜守著收納籃，明天一坐下就知道東西在哪裡。\n\n補養，是一種節奏。你今天順手完成了哪件小事？";
+ for(const status of ['draft','pending_review','approved','scheduled','manual_required']){
+  const row={id:'new-exact-caption',status,copy};const before=JSON.stringify(row);
+  const hold=publishedPlatformReceiptHold(row);
+  assert.equal(hold.metricoolId,472848301);assert.equal(hold.publishedDate,'2026-12-25');
+  assert.equal(publishedPlatformReceiptHold({...row,copy:copy.replace(/\s+/gu,'')}).metricoolId,472848301);
+  assert.equal(publishedPlatformReceiptHold({...row,copy:copy+'不一樣'}),null);
+  assert.equal(publishedPlatformReceiptHold({...row,copy:'另篇內容',uuid:'4946143609391040391'}),null);
+  assert.equal(JSON.stringify(row),before);
+ }
+ for(const status of ['published','archived'])assert.equal(publishedPlatformReceiptHold({id:'old',copy,status}),null);
 });
