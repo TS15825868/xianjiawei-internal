@@ -40,6 +40,12 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 @media(max-width:560px){.reply-intent-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.reply-intent-cards{grid-template-columns:1fr}}
 .panel h2{scroll-margin-top:18px}
+#antler-fields{margin:12px 0 18px;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+#antler-fields input[type="text"]{width:100%;box-sizing:border-box;padding:13px;border:1px solid #b2bbca;border-radius:12px;font:inherit;font-size:17px;min-height:48px}
+#antler-fields input:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.antler-confirm-label{display:flex;align-items:flex-start;gap:9px;min-height:48px}
+.antler-confirm-label input{flex:none;width:22px;height:22px}
+
 @media(max-width:360px){.quick-grid{grid-template-columns:1fr}}
 .handoff-item{border-bottom:1px solid var(--line);padding:12px 0}.handoff-item:last-child{border-bottom:0}
 .handoff-item button{margin-top:8px}.handoff-item p{font-size:14px;margin-bottom:3px;overflow-wrap:anywhere}
@@ -54,6 +60,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <nav class="quick-grid" aria-label="客服工作快選">
 <a href="#product-draft-heading"><strong>查商品成分或規格</strong><span>依正式產品資料整理短稿</span></a>
 <a href="#reply-shortcuts-heading"><strong>複製社群回覆</strong><span>依平台和情境挑一則短稿</span></a>
+<a href="#antler-quote-heading"><strong>鹿角原料單件報價</strong><span>同一筆詢問與照片接續</span></a>
 <a href="#handoff-heading"><strong>查看 LINE 待接手</strong><span>只在點選查詢後讀取紀錄</span></a>
 <a href="#ai-ops-heading"><strong>檢查 AI 營運</strong><span>看待審與串接狀態</span></a>
 </nav>
@@ -96,6 +103,22 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <div id="reply-draft" class="result" aria-live="polite"></div>
 <div class="actions"><button id="reply-copy" type="button" class="secondary" disabled>複製回覆短稿</button></div>
 <p id="reply-note" role="status" class="caption"></p>
+</section>
+<section class="panel" aria-labelledby="antler-quote-heading">
+<h2 id="antler-quote-heading" tabindex="-1">鹿角原料｜同一筆詢問與單件報價</h2>
+<p>同一筆詢問後來收到照片時，直接接續，不重新招呼或要求改用 LINE。照片、重量或單價任一未核對，都不推測現貨或報價。</p>
+<div class="field"><label for="antler-channel">回覆管道</label><select id="antler-channel"><option value="public">公開留言</option><option value="private">已確認為私訊</option></select></div>
+<div class="field"><label for="antler-stage">同一筆詢問的進度</label><select id="antler-stage"><option value="stock">初次詢問現貨，未核對</option><option value="photo">已收到照片，未核對</option><option value="quote">核對這一支的重量及單價</option></select></div>
+<fieldset id="antler-fields" disabled><legend>人工核對後填寫（不帶預設值）</legend>
+<div class="field"><label for="antler-jin">重量：台斤（整數）</label><input id="antler-jin" type="text" inputmode="numeric" autocomplete="off" aria-describedby="antler-units"></div>
+<div class="field"><label for="antler-liang">重量：兩（0 至 15）</label><input id="antler-liang" type="text" inputmode="numeric" autocomplete="off" aria-describedby="antler-units"></div>
+<p id="antler-units" class="caption">1 台斤 = 16 兩；台斤和兩必須分開填寫，即使是 0 也要填。照片或未確認的「4.5」等記法都不能當成重量。</p>
+<div class="field"><label for="antler-rate">這支鹿角人工確認單價（整數元／台斤）</label><input id="antler-rate" type="text" inputmode="numeric" autocomplete="off"></div>
+<label class="antler-confirm-label"><input id="antler-confirm" type="checkbox"> 我已核對是這一支鹿角、實際可售狀況、重量單位及該支單價。</label>
+<p class="caption">精確計算，不自動四捨五入。公開留言不產生價格草稿。</p></fieldset>
+<div id="antler-draft" class="result" aria-live="polite"></div>
+<div class="actions"><button id="antler-copy" type="button" class="secondary" disabled>複製鹿角回覆短稿</button><button id="antler-reset" type="button" class="secondary">清空這筆詢問</button></div>
+<p id="antler-note" role="status" class="caption"></p>
 </section>
 <section class="panel" aria-labelledby="ai-ops-heading">
 <h2 id="ai-ops-heading" tabindex="-1">AI 營運狀態</h2>
@@ -321,6 +344,57 @@ copy.addEventListener('click',async () => {
  const isCurrent=()=>revision===replyRevision&&selectedChannel===channel.value&&selectedIntent===intent.value;
  try { await navigator.clipboard.writeText(result.text); if(isCurrent())note.textContent = result.note + ' 已複製，尚未發送。'; }
  catch { if(isCurrent())note.textContent = result.note + ' 未能自動複製，可手動選取上面的短稿。'; }
+});
+render();
+})();
+</script>
+<script id="antler-inquiry-script">
+(() => {
+'use strict';
+const get=id=>document.getElementById('antler-'+id);
+const channel=get('channel'),stage=get('stage'),fields=get('fields'),jin=get('jin'),liang=get('liang'),rate=get('rate'),confirm=get('confirm'),draft=get('draft'),copy=get('copy'),reset=get('reset'),note=get('note');
+const values=[jin,liang,rate];
+let revision=0;
+const notReady=(message)=>({text:'',note:message});
+function integer(value){
+ if(!/^(0|[1-9][0-9]{0,7})$/.test(value))return null;
+ return BigInt(value);
+}
+function exactCurrency(sixteenths){
+ const whole=sixteenths/16n;
+ const fraction=((sixteenths%16n)*625n).toString().padStart(4,'0').replace(/0+$/,'');
+ return whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'');
+}
+function build(){
+ if(!['private','public'].includes(channel.value))return notReady('未確認回覆管道。');
+ if(stage.value==='stock')return {text:'目前尚未核對鹿角現貨，請問你想找的是哪一支？',note:'接續原詢問，未確認前不承諾現貨。'};
+ if(stage.value==='photo')return {text:'照片已收到。單憑這張照片還不能確認是哪一支實物、重量或售價。',note:'同一筆詢問接續，不重新招呼、不另開轉介。'};
+ if(stage.value!=='quote')return notReady('請先核對詢問進度。');
+ if(channel.value!=='private')return notReady('公開留言不提供單件價格；先以人工方式確認是否為私訊。');
+ const j=integer(jin.value),l=integer(liang.value),p=integer(rate.value);
+ if(j===null||l===null||l>15n||p===null||p===0n||(j===0n&&l===0n))return notReady('請明確填入整數台斤、0 至 15 兩及已核對的正整數元／台斤；不解析照片、小數或合併記法。');
+ if(!confirm.checked)return notReady('必須人工核對這一支的可售狀況、單位及單價，才產生報價。');
+ return {text:'這支鹿角重量 '+j+' 台斤 '+l+' 兩，單價 '+exactCurrency(p*16n)+' 元／台斤，合計 '+exactCurrency((j*16n+l)*p)+' 元。',note:'單件報價草稿：精確金額，無自動取整；不建立訂單、不承諾保留。'};
+}
+function render(){
+ revision++;
+ fields.disabled=stage.value!=='quote'||channel.value!=='private';
+ const result=build();
+ draft.textContent=result.text||'確認後才產生可複製短稿。';
+ note.textContent=result.note+(result.text?'':' 請勿貼上先前已複製的文字。');
+ copy.disabled=!result.text;
+}
+function invalidate(){confirm.checked=false;render();}
+ for(const el of values)el.addEventListener('input',invalidate);
+function clearValues(){for(const el of values)el.value='';confirm.checked=false;}
+for(const el of [channel,stage])el.addEventListener('change',()=>{clearValues();render();});
+confirm.addEventListener('change',render);
+reset.addEventListener('click',()=>{clearValues();stage.value='stock';channel.value='public';render();});
+copy.addEventListener('click',async()=>{
+ const result=build();if(!result.text)return;
+ const selectedRevision=revision;
+ try{await navigator.clipboard.writeText(result.text);if(selectedRevision===revision)note.textContent=result.note+' 已複製，尚未發送。';}
+ catch{if(selectedRevision===revision)note.textContent=result.note+' 複製未完成，可手動選取。';}
 });
 render();
 })();
