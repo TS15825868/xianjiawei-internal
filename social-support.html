@@ -264,7 +264,8 @@ async function loadLineHandoffs(offset=0,notice=''){
    handoffList.textContent=offset===0?'目前沒有待接手的備援收件事件。正式 LINE OA 仍依原服務及 LINE OA Manager 處理。':'本頁已無待接手事件；可返回上一頁或重新讀取第 1 頁。';
   }else for(const entry of data.items){
    const item=document.createElement('div');item.className='handoff-item';
-   const line=document.createElement('p');line.textContent='事件 '+entry.eventId+'｜'+entry.eventType+'｜'+(entry.receivedAt||'時間未確認');
+   const displayId=entry.eventId.length>24?entry.eventId.slice(0,12)+'…'+entry.eventId.slice(-8):entry.eventId;
+   const line=document.createElement('p');line.textContent='事件 '+displayId+'｜'+entry.eventType+'｜'+(entry.receivedAt||'時間未確認');
    item.appendChild(line);
    const status=document.createElement('p');
    status.textContent=entry.assigned?'已由 '+(entry.claimOwner||'內部同仁')+' 接手；不代表已向顧客回覆。':'尚未接手；請先在官方 LINE 後台確認對話。';
