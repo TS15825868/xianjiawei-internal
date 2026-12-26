@@ -129,29 +129,63 @@ async function observeResource(url, headers = {}, timeoutMs = TIMEOUT_MS) {
   // error text. Read it only to classify, never echo its content to logs.
   const errorFlag=line.body?.lastReplyErrorPresent===true||
     (line.body?.lastReplyErrorPresent!==false&&Boolean(String(line.body?.lastReplyError||'').trim()));
-  const replyFailureUnresolved=recentWebhook&&errorFlag
+  const legacyReplyFailureUnresolved=recentWebhook&&errorFlag
     &&(!Number.isFinite(lastReplySuccessAt)||lastReplySuccessAt<lastWebhookAt);
-  const lastCustomerEventProcessedAt=Date.parse(String(line.body?.lastCustomerEventProcessedAt||''));
-  const recentCustomerEvent=Number.isFinite(lastCustomerEventProcessedAt)
-    &&lastCustomerEventProcessedAt<=now+60000
-    &&now-lastCustomerEventProcessedAt<=RECENT_WEBHOOK_MS;
-  // The new runtime measures LINE event timestamp to API ACK, including
-  // cold starts, but this is not a full user-phone delivery confirmation.
-  const recordedAckMs=line.body?.lastEventToLineAckApproxMs;
-  const customerAckTimingAvailable=typeof recordedAckMs==='number'
+  // Prefer explicit disposition from new LINE builds. Legacy telemetry is
+  // still readable during rollout but cannot establish actual SDK acceptance:
+  // old builds marked successful silent routes as responseAccepted.
+  const body=line.body || {};
+  const hasDisposition=Object.prototype.hasOwnProperty.call(body,'lastCustomerReplyDisposition');
+  const disposition=body.lastCustomerReplyDisposition;
+  const recognized=['acknowledged','silent','failed','no_evidence'].includes(disposition);
+  const recentTimestamp=at=>Number.isFinite(at)&&at<=now+60000&&now-at<=RECENT_WEBHOOK_MS;
+  const dispositionAt=Date.parse(String(body.lastCustomerReplyDispositionAt||''));
+  const acknowledgedAt=Date.parse(String(body.lastCustomerReplyAcknowledgedAt||''));
+  const dispositionRecent=hasDisposition&&recognized&&disposition!=='no_evidence'&&recentTimestamp(dispositionAt);
+  const explicitAck=hasDisposition&&disposition==='acknowledged'&&dispositionRecent
+    &&recentTimestamp(acknowledgedAt)&&acknowledgedAt<=dispositionAt;
+  const recordedAckMs=body.lastCustomerReplyAckApproxMs;
+  const customerAckTimingAvailable=explicitAck&&typeof recordedAckMs==='number'
     &&Number.isFinite(recordedAckMs)&&recordedAckMs>=0;
-  const slowRecentCustomerReply=recentCustomerEvent&&customerAckTimingAvailable
-    &&recordedAckMs>LINE_SLOW_MS;
-  const recentReplyUnconfirmed=recentCustomerEvent
-    &&line.body?.lastCustomerResponseAccepted===false;
+  const slowRecentCustomerReply=customerAckTimingAvailable&&recordedAckMs>LINE_SLOW_MS;
+  const lastCustomerEventProcessedAt=Date.parse(String(body.lastCustomerEventProcessedAt||''));
+  const recentCustomerEvent=recentTimestamp(lastCustomerEventProcessedAt);
+  const recentReplyUnconfirmed=hasDisposition
+    ? disposition==='failed'&&dispositionRecent
+    : recentCustomerEvent&&body.lastCustomerResponseAccepted===false;
+  // Latest event disposition and latest actual SDK send outcome are independent.
+  // A silent event cannot clear an earlier SDK failure. Conversely an old
+  // failure timestamp must never be made fresh by a new silent webhook.
+  const failureAt=Date.parse(String(body.lastCustomerReplyFailureAt||''));
+  const successAt=Date.parse(String(body.lastCustomerReplySuccessAt||''));
+  const validFailure=Number.isFinite(failureAt)&&failureAt<=now+60000;
+  const validSuccess=Number.isFinite(successAt)&&successAt<=now+60000;
+  const sdkHistoryValid=typeof body.lastCustomerReplyFailureUnresolved==='boolean'
+    && (body.lastCustomerReplyFailureAt===''||validFailure)
+    && (body.lastCustomerReplySuccessAt===''||validSuccess)
+    && (body.lastCustomerReplyFailureUnresolved
+      ? validFailure&&(!validSuccess||failureAt>=successAt)
+      : !validFailure||(validSuccess&&successAt>=failureAt));
+  const replyFailureUnresolved=sdkHistoryValid
+    ? body.lastCustomerReplyFailureUnresolved&&recentTimestamp(failureAt)
+    : legacyReplyFailureUnresolved;
+  const replyFailureEvidence=sdkHistoryValid?'explicit_sdk_history':'legacy_unverified';
+  const replyDispositionState=!hasDisposition?'legacy_unverified':
+    !recognized?'invalid':disposition==='no_evidence'?'no_evidence':
+    !dispositionRecent?'stale_or_invalid':
+    disposition==='acknowledged'&&!explicitAck?'invalid_ack':disposition;
+  if(hasDisposition&&['invalid','invalid_ack'].includes(replyDispositionState))
+    warnings.push('LINE 回覆狀態格式或接受時間無法驗證，不計入成功回覆。');
   if(slowRecentCustomerReply)
     errors.push('LINE 最近客戶事件至回覆 API 接受超過 8 秒，包含可能的 Render 冷啟動。');
   if(recentReplyUnconfirmed)
     errors.push('LINE 最近一次客戶事件沒有回覆 API 成功確認，請優先檢查官方聊天室。');
-  // The lastWebhookAt field also includes unsupported LINE events that do not
-  // need a reply. Treat this as an actionable warning, not proof of outage.
+  // This operational health warning is not the latest silent event's failure
+  // and a later ACK is not proof the earlier individual customer was served.
   if(replyFailureUnresolved)
-    warnings.push('LINE 最近事件有回覆失敗紀錄，請比對官方聊天室與實際回覆；未取得真實 E2E 成功證據。');
+    warnings.push(sdkHistoryValid
+      ? 'LINE 近期 SDK 回覆失敗紀錄尚無較新 API 接受證據；請比對官方聊天室，不能確認個別顧客收訊。'
+      : 'LINE 舊版回覆失敗紀錄仍存在，但無實際失敗時間；請比對官方聊天室，不得視為最新靜默事件失敗。');
 
   const m = master.body || {};
   // Only the current user-approved public master determines which products
@@ -237,15 +271,16 @@ async function observeResource(url, headers = {}, timeoutMs = TIMEOUT_MS) {
       status:line.status,bodyOk:line.body?.ok,
       transportFailure:line.transportFailure===true,
       healthLatencyMs:Number.isFinite(lineHealthLatencyMs)?lineHealthLatencyMs:null,
-      slowHealth:lineHealthSlow,replyFailureUnresolved,
+      slowHealth:lineHealthSlow,replyFailureUnresolved,replyFailureEvidence,
       recentCustomerReplyAckMs:customerAckTimingAvailable?recordedAckMs:null,
       slowRecentCustomerReply:slowRecentCustomerReply===true,
       recentReplyUnconfirmed:recentReplyUnconfirmed===true,
       // Absence of a webhook/reply sample since restart means "unverified",
       // NOT a successful customer conversation or zero-millisecond latency.
       webhookObservedSinceRestart:Number.isFinite(lastWebhookAt),
-      recentReplyAckObserved:recentCustomerEvent && customerAckTimingAvailable
-        && line.body?.lastCustomerResponseAccepted===true,
+      recentReplyAckObserved:explicitAck,
+      replyDispositionState,
+      replyDispositionRecent:dispositionRecent,
       customerReplyE2EVerified:false,
       deployedCommit:validCommit(deployedLineCommit)?deployedLineCommit.slice(0,7):null,
       latestMainCommit:validCommit(expectedLineCommit)?expectedLineCommit.slice(0,7):null,

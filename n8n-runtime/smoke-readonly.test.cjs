@@ -260,9 +260,12 @@ test('new deployment uses boolean LINE error state without leaking a raw SDK mes
  assert.doesNotMatch(JSON.stringify(x.report),/PRIVATE LINE SDK ERROR/);
 });
 test('recent slow customer event to LINE reply API acceptance is an actual latency incident',async()=>{
+ const at=new Date().toISOString();
  const x=await exercise(routes=>Object.assign(routes[lineUrl].body,{
-  lastCustomerEventProcessedAt:new Date().toISOString(),
-  lastEventToLineAckApproxMs:13740,
+  lastCustomerReplyDisposition:'acknowledged',
+  lastCustomerReplyDispositionAt:at,
+  lastCustomerReplyAcknowledgedAt:at,
+  lastCustomerReplyAckApproxMs:13740,
   lastCustomerResponseAccepted:true
  }));
  assert.equal(x.report.ok,false);
@@ -281,6 +284,95 @@ test('recent customer event without LINE acceptance acknowledgement is surfaced 
  assert.equal(x.report.line.recentReplyUnconfirmed,true);
  assert.equal(x.report.line.slowRecentCustomerReply,false);
  assert.ok(x.report.errors.some(e=>e.includes('沒有回覆 API 成功確認')));
+});
+test('new LINE silent or no-evidence event does not reuse legacy ACK or failure signals',async()=>{
+ for(const disposition of ['silent','no_evidence']){
+  const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+   lastCustomerReplyDisposition:disposition,lastCustomerReplyDispositionAt:new Date().toISOString(),
+   lastCustomerReplyAcknowledgedAt:new Date().toISOString(),lastCustomerReplyAckApproxMs:99999,
+   lastCustomerEventProcessedAt:new Date().toISOString(),lastEventToLineAckApproxMs:99999,
+   lastCustomerResponseAccepted:false,lastWebhookAt:new Date().toISOString(),lastReplyErrorPresent:true,
+   lastCustomerReplyFailureAt:'',lastCustomerReplySuccessAt:'',lastCustomerReplyFailureUnresolved:false
+  }));
+  assert.equal(x.report.ok,true);
+  assert.equal(x.report.line.replyDispositionState,disposition);
+  assert.equal(x.report.line.recentReplyAckObserved,false);
+  assert.equal(x.report.line.recentCustomerReplyAckMs,null);
+  assert.equal(x.report.line.recentReplyUnconfirmed,false);
+  assert.equal(x.report.line.replyFailureUnresolved,false);
+  assert.equal(x.report.line.customerReplyE2EVerified,false);
+  assert.equal(x.requests.length,8);
+ }
+});
+test('actual SDK failure survives a later silent event and only actual SDK ACK clears it',async()=>{
+ const at=new Date(Date.now()-1000).toISOString();
+ for(const [unresolved,successAt,expected] of [[true,'',true],[true,at,true],[false,at,false]]){
+  const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+   lastCustomerReplyDisposition:'silent',lastCustomerReplyDispositionAt:new Date().toISOString(),
+   lastCustomerReplyFailureAt:at,lastCustomerReplySuccessAt:successAt,lastCustomerReplyFailureUnresolved:unresolved,
+   lastCustomerResponseAccepted:true,lastReplyErrorPresent:false
+  }));
+  assert.equal(x.report.ok,true,'silent event itself is not a reply failure');
+  assert.equal(x.report.line.recentReplyUnconfirmed,false);
+  assert.equal(x.report.line.recentReplyAckObserved,false);
+  assert.equal(x.report.line.replyFailureEvidence,'explicit_sdk_history');
+  assert.equal(x.report.line.replyFailureUnresolved,expected);
+  assert.equal(x.report.warnings.some(m=>m.includes('回覆失敗紀錄')),expected);
+ }
+});
+test('a stale SDK failure cannot become recent just because a new silent webhook arrives',async()=>{
+ const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+  lastCustomerReplyDisposition:'silent',lastCustomerReplyDispositionAt:new Date().toISOString(),
+  lastCustomerReplyFailureAt:'2026-09-01T00:00:00Z',lastCustomerReplySuccessAt:'',lastCustomerReplyFailureUnresolved:true,
+  lastWebhookAt:new Date().toISOString(),lastReplyErrorPresent:true
+ }));
+ assert.equal(x.report.ok,true);
+ assert.equal(x.report.line.replyFailureEvidence,'explicit_sdk_history');
+ assert.equal(x.report.line.replyFailureUnresolved,false);
+});
+test('invalid or absent SDK history preserves legacy operational warning separately from a silent event',async()=>{
+ for(const history of [{},{lastCustomerReplyFailureAt:'',lastCustomerReplySuccessAt:'',lastCustomerReplyFailureUnresolved:true}]){
+  const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+   lastCustomerReplyDisposition:'silent',lastCustomerReplyDispositionAt:new Date().toISOString(),
+   lastWebhookAt:new Date().toISOString(),lastReplyErrorPresent:true,...history
+  }));
+  assert.equal(x.report.ok,true);
+  assert.equal(x.report.line.replyFailureEvidence,'legacy_unverified');
+  assert.equal(x.report.line.replyFailureUnresolved,true);
+  assert.equal(x.report.line.recentReplyUnconfirmed,false);
+  assert.equal(x.report.line.recentReplyAckObserved,false);
+ }
+});
+test('fresh explicit failure surfaces even if legacy success exists; stale failure is not a fresh incident',async()=>{
+ for(const fresh of [true,false]){
+  const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+   lastCustomerReplyDisposition:'failed',lastCustomerReplyDispositionAt:new Date(Date.now()-(fresh?0:3*3600000)).toISOString(),
+   lastCustomerResponseAccepted:true,lastCustomerReplyAckApproxMs:30
+  }));
+  assert.equal(x.report.ok,!fresh);
+  assert.equal(x.report.line.recentReplyUnconfirmed,fresh);
+  assert.equal(x.report.line.recentReplyAckObserved,false);
+ }
+});
+test('explicit ACK needs fresh ordered timestamps, never certifies phone delivery, and legacy success remains unverified',async()=>{
+ const at=new Date().toISOString();
+ for(const [patch,expected] of [
+  [{lastCustomerReplyDisposition:'acknowledged',lastCustomerReplyDispositionAt:at,lastCustomerReplyAcknowledgedAt:at,lastCustomerReplyAckApproxMs:500},true],
+  [{lastCustomerReplyDisposition:'acknowledged',lastCustomerReplyDispositionAt:at,lastCustomerReplyAcknowledgedAt:'',lastCustomerReplyAckApproxMs:500},false],
+  [{lastCustomerReplyDisposition:'acknowledged',lastCustomerReplyDispositionAt:at,lastCustomerReplyAcknowledgedAt:new Date(Date.now()+1000).toISOString()},false],
+  [{lastCustomerReplyDisposition:'acknowledged',lastCustomerReplyDispositionAt:'2026-09-01T00:00:00Z',lastCustomerReplyAcknowledgedAt:'2026-09-01T00:00:00Z'},false],
+  [{lastCustomerReplyDisposition:'PRIVATE EVENT TEXT'},false],
+  [{},false]
+ ]){
+  const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+   lastCustomerEventProcessedAt:at,lastCustomerResponseAccepted:true,lastEventToLineAckApproxMs:99999,...patch
+  }));
+  assert.equal(x.report.ok,true);
+  assert.equal(x.report.line.recentReplyAckObserved,expected);
+  assert.equal(x.report.line.customerReplyE2EVerified,false);
+  assert.equal(x.report.line.lineReleaseReady,false);
+  assert.doesNotMatch(JSON.stringify(x.report),/PRIVATE EVENT TEXT/);
+ }
 });
 test('legacy live service without new latency counters stays unverified, not falsely zero',async()=>{
  const x=await exercise();
