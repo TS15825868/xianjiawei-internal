@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>仙加味｜私人歷史歸檔</title>
+<style>
+:root{color-scheme:light;--navy:#0b1f3b;--paper:#f7f4ed;--muted:#536578;--red:#9b3c30;--gold:#ba984f;--line:#d8d0bf}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--navy);font:16px/1.6 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:16px 16px 40px}h1{font-size:clamp(24px,5vw,32px);line-height:1.25;margin:12px 0}h2{font-size:20px;margin:12px 0}p{margin:8px 0}a{color:var(--navy);font-weight:700}.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.nav{display:inline-flex;align-items:center;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:8px 16px;text-decoration:none;background:white}.panel{margin:16px 0;background:#fff;border:1px solid var(--line);padding:16px;border-radius:18px}.badge{display:inline-block;padding:3px 8px;font-size:14px;font-weight:bold;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--red)}.notice{border-left:5px solid var(--gold);padding:12px 16px;background:#fff9eb;border-radius:8px}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}label{display:grid;gap:3px;font-weight:700}select,input,button{min-height:48px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--navy);font:inherit;padding:8px;max-width:100%;min-width:0}button{font-weight:bold;padding:8px 18px;cursor:pointer;background:var(--navy);color:#fff}button.secondary{background:white;color:var(--navy)}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.meta{color:var(--muted);font-size:14px;overflow-wrap:anywhere}.cards{display:grid;gap:10px}.card{border:1px solid var(--line);padding:12px;border-radius:12px;display:grid;gap:8px}.card h3{margin:0;font-size:18px;overflow-wrap:anywhere}.card button{justify-self:start}.card p{margin:0}pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:10px;padding:12px;font-size:14px}.status{min-height:24px;color:var(--muted);overflow-wrap:anywhere}.error{color:var(--red)}.import{margin-top:32px}summary{cursor:pointer;font-weight:bold;padding:12px 0;min-height:48px}footer{color:var(--muted);font-size:14px;margin-top:18px}@media(max-width:480px){main{padding:12px}.panel{padding:12px}.filters{grid-template-columns:1fr}.controls button{flex:1}.card button{justify-self:stretch}}
+</style>
+</head>
+<body><main>
+<div class="top"><a href="/" class="nav">返回 ERP</a><span class="badge">僅擁有者可用</span></div>
+<h1>私人歷史歸檔</h1>
+<p class="notice"><strong>歷史資料，非目前正式狀態。</strong> 此處保存原 Sites 的歷史證據及原始碼資料種子，與正式 ERP 商品、貼文核准、排程及營運資料完全分開。不會發布或覆蓋正式資料。內容與素材總控台的瀏覽器本機編輯尚未核實。</p>
+<section class="panel" aria-label="查詢">
+  <h2>查詢歸檔</h2>
+  <form id="filters">
+    <div class="filters">
+      <label>歷史區域<select id="scope"><option value="risk_history">免費方案與風險歷史</option><option value="pending_review_history">待審貼文與歷史證據</option><option value="operations_baseline">營運總控台來源基準</option><option value="content_hub_unverified_baseline">內容素材來源種子（未核實本機資料）</option></select></label>
+      <label>搜尋標題或來源編號<input id="query" maxlength="100" placeholder="選填"></label>
+      <label>歷史狀態（原文完全相符）<input id="state" maxlength="160" placeholder="如：待核對"></label>
+      <label>來源快照日（UTC）起<input type="date" id="from"></label>
+      <label>來源快照日（UTC）迄<input type="date" id="to"></label>
+    </div>
+    <div class="controls"><button type="submit" id="search">按需讀取</button><button type="button" class="secondary" id="next" disabled>讀下一批</button></div>
+  </form>
+  <p id="message" role="status" class="status" aria-live="polite">尚未讀取；按下查詢才會連線。每次只檢查最多 20 筆，未命中仍可能有下一批。</p>
+  <div class="cards" id="cards"></div>
+  <section id="detail" hidden><h2>完整歷史記錄（唯讀）</h2><button type="button" class="secondary" id="close-detail">關閉完整記錄</button><pre id="detail-content"></pre></section>
+</section>
+<details class="panel import">
+  <summary>擁有者受控匯入歷史檔</summary>
+  <p>只接受私人完整歸檔 JSON。先選擇檔案，頁面只在本機檢查檔案結構；點擊「匯入下一批」才提交，最多每批 10 筆。完全相同項目不重複新增；若同識別碼內容不一致，該批交易全部回滾，不覆蓋舊記錄。不得匯入正式交易、客服或發布資料。</p>
+  <label>選擇私人歷史歸檔檔案<input type="file" id="file" accept="application/json,.json"></label>
+  <p id="import-message" class="status" role="status" aria-live="polite">尚未選擇檔案；零寫入。</p>
+  <div class="controls"><button id="import-next" type="button" disabled>匯入下一批（僅新增歷史）</button><button id="cancel" class="secondary" type="button">取消未提交的資料</button></div>
+</details>
+<footer>仙加味內部系統・來源時間及原始狀態保留，所有證據僅供歷史核對。</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const api='/api/historical-archive', schema='xjw-private-sites-archive-v1';
+const allowed=new Set(['risk_history','pending_review_history','operations_baseline','content_hub_unverified_baseline']);
+let cursor=null, filters=null, rows=[], busy=false, detailSerial=0;
+const message=(s,error=false)=>{$('message').textContent=s;$('message').classList.toggle('error',error)};
+function dateLabel(v){return v?v+'（UTC）':'不明'}
+function add(tag,text,parent,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el}
+async function request(url,options={}){
+  const res=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});
+  if(res.redirected||!String(res.headers.get('content-type')).includes('application/json'))throw Error('目前需重新登入或資料不可用。');
+  const body=await res.json();
+  if(!res.ok)throw Error(body.code||('HTTP '+res.status));
+  if(body.archive_only!==true)throw Error('未確認為唯讀歷史資料。');
+  return body;
+}
+function render(){
+  $('cards').replaceChildren();
+  for(const r of rows){
+    const card=document.createElement('article');card.className='card';$('cards').append(card);
+    add('h3',r.title,card);add('p','歷史狀態：'+r.historical_status,card,'badge');
+    add('p','來源快照：'+dateLabel(r.snapshot_at),card,'meta');add('p','原始識別碼：'+r.source_native_id,card,'meta');
+    const btn=add('button','查看完整原始歷史',card,'secondary');btn.type='button';
+    btn.addEventListener('click',()=>detail(r,btn));
+  }
+}
+async function detail(r,button){
+  const serial=++detailSerial;button.disabled=true;
+  try{
+    const p=new URLSearchParams({scope:r.scope,source_id:r.source_id});
+    const result=await request(api+'?'+p,{headers:{'x-xjw-archive-read':'1'}});
+    if(serial!==detailSerial)return;
+    $('detail-content').textContent=JSON.stringify(result,null,2);$('detail').hidden=false;$('detail').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){if(serial===detailSerial)message('無法讀取該筆歷史：'+e.message,true)}finally{button.disabled=false}
+}
+$('close-detail').addEventListener('click',()=>{detailSerial++;$('detail').hidden=true;$('detail-content').textContent=''});
+async function query(next=false){
+  if(busy||next&&!cursor)return;
+  busy=true;$('search').disabled=true;$('next').disabled=true;
+  if(!next){
+    detailSerial++;$('detail').hidden=true;$('detail-content').textContent='';
+    filters={scope:$('scope').value,q:$('query').value,status:$('state').value,from:$('from').value,to:$('to').value};rows=[];cursor=null;render();
+  }
+  const params=new URLSearchParams(filters);
+  if(next){params.set('cursor_at',cursor.at);params.set('cursor_id',cursor.id)}
+  message('讀取中…');
+  try{
+    const result=await request(api+'?'+params,{headers:{'x-xjw-archive-read':'1'}});
+    rows=result.records;cursor=result.next_cursor;render();
+    message('本批檢查 '+result.scanned_window+' 筆、符合 '+rows.length+' 筆。'+(cursor?'尚有下一批可讀取。':'已到此範圍末尾。')+' 不代表目前 ERP 正式資料。');
+  }catch(e){message('無法讀取歷史：'+e.message,true)}finally{busy=false;$('search').disabled=false;$('next').disabled=!cursor}
+}
+$('filters').addEventListener('submit',e=>{e.preventDefault();query(false)});
+$('next').addEventListener('click',()=>query(true));
+let fileRows=[],offset=0,importing=false,fileSerial=0;
+let totals={inserted:0,identical:0};
+const imsg=(s,error=false)=>{$('import-message').textContent=s;$('import-message').classList.toggle('error',error)};
+function updateImport(){$('import-next').disabled=importing||offset>=fileRows.length;$('file').disabled=importing;$('cancel').disabled=importing}
+$('file').addEventListener('change',async()=>{
+  const serial=++fileSerial;fileRows=[];offset=0;totals={inserted:0,identical:0};updateImport();
+  const file=$('file').files[0];if(!file){imsg('尚未選擇檔案；零寫入。');return}
+  if(file.size>5*1024*1024){imsg('私人歸檔檔案不得大於 5 MiB。',true);return}
+  try{
+    const data=JSON.parse(await file.text());if(serial!==fileSerial)return;
+    if(data.schema!==schema||data.archive_only!==true||data.no_operational_overwrite!==true||data.no_publish!==true||!Array.isArray(data.records)||!data.records.length||data.records.length>1000||data.records.some(r=>!allowed.has(r.scope)||r.historical!==true||r.read_only!==true)||new Set(data.records.map(r=>r.source_id)).size!==data.records.length)
+      throw Error('不是本功能接受的唯讀私有歸檔格式。');
+    fileRows=data.records;imsg('已在本機準備 '+fileRows.length+' 筆。尚未提交；請逐批確認。');updateImport();
+  }catch(e){if(serial===fileSerial)imsg('檔案檢查失敗：'+e.message,true)}
+});
+$('cancel').addEventListener('click',()=>{if(importing)return;fileSerial++;fileRows=[];offset=0;$('file').value='';updateImport();imsg('取消未提交的資料；既有成功匯入仍保留。')});
+$('import-next').addEventListener('click',async()=>{
+  if(importing||offset>=fileRows.length)return;
+  importing=true;updateImport();
+  let chunk=fileRows.slice(offset,offset+10), body;
+  function serialize(items){return JSON.stringify({schema,archive_only:true,no_operational_overwrite:true,no_publish:true,records:items})}
+  while((body=serialize(chunk))&&new TextEncoder().encode(body).length>100*1024&&chunk.length>1)chunk.pop();
+  try{
+    if(new TextEncoder().encode(body).length>100*1024)throw Error('單筆過大；本批未提交。');
+    const result=await request(api,{method:'POST',headers:{'content-type':'application/json','x-xjw-archive-import':'confirm-v1'},body});
+    if(result.examined!==chunk.length||result.inserted+result.already_identical!==chunk.length||JSON.stringify(result.source_ids)!==JSON.stringify(chunk.map(x=>x.source_id)))throw Error('無法核實回執；請保留資料，下次相同批可安全再試。');
+    offset+=chunk.length;totals.inserted+=result.inserted;totals.identical+=result.already_identical;
+    imsg('已核實 '+offset+'/'+fileRows.length+' 筆；新增 '+totals.inserted+'、已相同 '+totals.identical+'。'+(offset>=fileRows.length?'本次批次匯入回執齊全；可按需查詢驗證。':'下一批需再按確認。'));
+  }catch(e){imsg('本批未驗收（不自動重試）：'+e.message,true)}finally{importing=false;updateImport()}
+});
+</script></body></html>

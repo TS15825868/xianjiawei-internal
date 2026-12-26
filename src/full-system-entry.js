@@ -13,6 +13,7 @@ import {collectNativeBrandRouteOnce} from './meta-native-readiness-audit.js';
 import {aiOperationsReadiness} from './ai-operations-readiness.js';
 import {lineHandoffApi} from './line-handoff.js';
 import {lineSupportTopics} from './line-support-topics.js';
+import {historicalArchive,API as historicalArchiveApi} from './historical-archive.js';
 import {lineSupportKnowledge} from './line-support-knowledge.js';
 import {acquisitionDataReadiness,acquisitionPath} from './acquisition-data-readiness.js';
 import {socialFactSuggestion} from './social-fact-suggestion.js';
@@ -181,7 +182,7 @@ async function serveAsset(request,env,target){
   const asset=await env.ASSETS.fetch(new Request(url.toString(),{method:'GET',headers:request.headers}));
   if(!asset.ok)return json({error:`${target} 載入失敗`,code:'XJW_ASSET_LOAD_FAILED',status:asset.status},503);
   const headers=new Headers(asset.headers);for(const [k,v] of Object.entries(HEADERS))headers.set(k,v);
-  headers.set('x-xianjiawei-ui',target===HOME_PATH?'home':target===ERP_PATH?'erp':(target===LINE_SUPPORT_UI||target===LINE_SUPPORT_SCRIPT)?'line-support':'publishing');
+  headers.set('x-xianjiawei-ui',target===HOME_PATH?'home':target===ERP_PATH?'erp':target==='/historical-archive.html'?'historical-archive':(target===LINE_SUPPORT_UI||target===LINE_SUPPORT_SCRIPT)?'line-support':'publishing');
   return new Response(asset.body,{status:200,headers});
 }
 async function currentSettings(request,env,ctx){
@@ -237,6 +238,21 @@ export default{
     if(path==='/api/internal/business-inquiries')return businessInquiryIntake(request,env);
     if(path===acquisitionPath){if(maintenance)return maintenanceLocked(path,{privateRead:true});return acquisitionDataReadiness(request,env,{authenticate:verifyFastAccess});}
     if(path===mascotReferencePath){if(maintenance)return maintenanceLocked(path,{privateRead:true});return privateMascotReference(request,env,{authenticate:verifyFastAccess});}
+    if(path===historicalArchiveApi){if(maintenance)return maintenanceLocked(path,{privateRead:true});return historicalArchive(request,env,{authenticate:verifyFastAccess});}
+    if(path==='/historical-archive.html'||path==='/historical-archive'||path==='/historical-archive/'){
+      if(maintenance)return maintenanceLocked(path,{privateRead:true});
+      if(request.method!=='GET')return json({code:'method_not_allowed'},405);
+      let profile;try{profile=await verifyFastAccess(request,env)}catch{return json({code:'access_required'},401)}
+      if(profile?.role!=='owner'||Number(profile?.active)!==1)return json({code:'owner_only'},403);
+      const asset=await serveAsset(request,env,'/historical-archive.html');
+      const headers=new Headers(asset.headers);
+      headers.set('cache-control','private, no-store');
+      headers.set('cross-origin-resource-policy','same-origin');
+      headers.set('referrer-policy','no-referrer');
+      headers.set('x-frame-options','DENY');
+      headers.set('content-security-policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+      return new Response(asset.body,{status:asset.status,headers});
+    }
     if(path===foodPlannerApiPath)return foodPlannerApi(request,env,{authenticate:verifyFastAccess});
     if(path===foodPlannerPath||path==='/food-planner'||path==='/food-planner/'){
       if(request.method!=='GET')return json({error:'Method not allowed'},405);
