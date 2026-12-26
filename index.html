@@ -20,6 +20,10 @@
 
 /* Premium editorial brand finish, lightweight inline vector icons. */
 :root{--line:#e2dbce;--muted:#596574}body{background:radial-gradient(ellipse at 15% 0%,#fffdf8 0,transparent 42%),var(--paper)}.shell{max-width:1100px}.brand{gap:12px}.brand strong{letter-spacing:.12em;font-family:"Noto Serif TC","Songti TC",serif;font-weight:700}.mark{background:var(--red);border-radius:9px;border:1px solid #a8544c;box-shadow:inset 0 0 0 3px #8f2f2f,inset 0 0 0 4px #f7f4ed90;font-family:"Noto Serif TC","Songti TC",serif}.intro{background:linear-gradient(120deg,#0b1f3b,#183650);border:1px solid #a8864560;box-shadow:0 12px 32px #0b1f3b18}.intro:after{width:310px;height:310px;right:-100px;top:-100px;box-shadow:0 0 0 22px #a8864510,0 0 0 44px #a8864508}.intro h1{font-family:"Noto Serif TC","Songti TC",serif;letter-spacing:.025em;position:relative;z-index:1}.intro .motto{color:#e7d5ad;font-size:17px;letter-spacing:.12em;margin:8px 0}.section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:30px}.section-heading .section-title{margin:0;font-size:20px}.section-heading>span{font-size:10px;color:#79643c;letter-spacing:.12em;white-space:nowrap}.card{border-radius:15px;gap:9px;padding:22px;transition:box-shadow .18s,transform .18s,border-color .18s}.card:hover{border-color:#a88645}.card .icon{background:#f1ede3;color:#183650;border:1px solid #e5dcc8;border-radius:12px;width:46px;height:46px}.publish .icon{color:#344d3d}.hub .icon{color:#8f2f2f}.card .go{color:#8f2f2f;font-weight:700}.card .mode-tag{background:#f7f4ed;color:#536052}.secondary{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}.secondary .card{border-radius:13px}.quick-nav{gap:8px}.quick-nav a{border-radius:10px;background:transparent;border-color:#d9d0c0}.quick-nav a:hover{background:#fff}.tech{border-radius:13px}.foot{line-height:1.9;letter-spacing:.05em}.status{border-radius:10px}.section-note{max-width:780px}@media(max-width:680px){.section-heading{margin-top:25px}.section-heading>span{font-size:9px}.card{padding:15px}.card .icon{width:40px;height:40px}.secondary{grid-template-columns:repeat(2,minmax(0,1fr))}.intro h1{font-size:clamp(25px,6vw,36px)}.intro .motto{font-size:15px}}@media(max-width:350px){.secondary{grid-template-columns:1fr}.section-heading>span{display:none}}
+
+/* Native operations summary: one protected on-demand aggregate, no added polling. */
+.ops-panel{margin:26px 0;padding:clamp(16px,3vw,26px);border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 3px 12px #0b1f3b08}.ops-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.ops-head h2{font-size:22px;margin:0 0 8px}.ops-head p,.ops-help{font-size:15px;line-height:1.7;color:var(--muted)}.ops-button{min-height:48px;padding:10px 17px;border:1px solid var(--navy);border-radius:10px;background:var(--navy);color:white;font:inherit;font-size:16px;font-weight:700;cursor:pointer}.ops-button:disabled{opacity:.65;cursor:default}.ops-button:focus-visible,.ops-nav a:focus-visible,.ops-help a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.ops-state{margin:14px 0;padding:11px 13px;border-radius:9px;background:#f7f4ed;color:#4b5968;font-size:15px;line-height:1.6}.ops-state[data-state=ready]{background:#edf3ed;color:#344d3d}.ops-state[data-state=error]{background:#fff0e6;color:#703d20}.ops-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.ops-metric{border:1px solid var(--line);border-radius:13px;background:#faf9f5;padding:15px;min-width:0}.ops-metric h3{font-size:15px;line-height:1.55;margin:0}.ops-metric strong{display:block;font-size:25px;line-height:1.4;color:var(--navy);margin-top:8px;overflow-wrap:anywhere}.ops-metric small{font-size:13px;line-height:1.5;color:var(--muted);display:block;margin-top:7px}.ops-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:13px 0}.ops-nav a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px;border:1px solid var(--line);border-radius:9px;text-decoration:none;text-align:center;color:var(--navy);font-weight:700;font-size:15px;background:var(--paper)}.ops-nav a:hover{background:#e9e3d7}.ops-help{margin-top:10px}.ops-help a{font-weight:700;color:var(--red)}.ops-help summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}.ops-help ul{padding-left:22px;line-height:1.7}.ops-help strong{color:var(--navy)}.card .mode-tag{font-size:13px}.card p{font-size:15px!important}.section-note{font-size:15px}.quick-nav a{font-size:15px}
+@media(max-width:680px){.ops-grid,.ops-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-panel{padding:16px}.ops-metric{padding:12px}.ops-metric h3{font-size:14px}.ops-metric strong{font-size:22px}.ops-metric small{font-size:13px}.ops-button{width:100%}.card p{font-size:14px!important}.card .go{font-size:14px}.ops-nav a{font-size:14px}}@media(max-width:350px){.ops-grid,.ops-nav{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -29,12 +33,33 @@
     <div class="eyebrow">仙加味 · 品牌營運</div>
     <h1>仙加味 AI 營運總控台</h1>
     <p class="motto">補養，是一種節奏。</p><p>從這裡管理品牌的每一天。</p>
-    <div class="status" id="systemStatus"><span class="dot"></span><span><strong>系統狀態：</strong><span id="statusText">正在檢查…</span></span></div></div><nav class="quick-nav" aria-label="快速導覽"><a href="#daily">日常營運</a><a href="#services">外部服務</a><a href="#maintenance">技術維護</a></nav><div class="maintenance-note"><strong>目前正式營運模式：</strong>Cloudflare Access 保護；依登入帳號與角色權限開放。</div>
+    <div class="status" id="systemStatus"><span class="dot"></span><span><strong>系統狀態：</strong><span id="statusText">正在檢查…</span></span></div></div><nav class="quick-nav" aria-label="快速導覽"><a href="#operations">營運總覽</a><a href="#daily">日常營運</a><a href="#services">外部服務</a><a href="#maintenance">技術維護</a></nav><div class="maintenance-note"><strong>目前正式營運模式：</strong>Cloudflare Access 保護；依登入帳號與角色權限開放。</div>
+    <section class="ops-panel" id="operations" aria-labelledby="ops-title">
+      <div class="ops-head"><div><h2 id="ops-title">營運進度與待處理</h2><p>在同一套登入下檢視正式 ERP 的作業摘要；外部平台是否真正完成，仍以回執和獨立驗收為準。</p></div><button class="ops-button" id="opsRefresh" type="button">讀取最新營運摘要</button></div>
+      <div class="ops-state" id="opsFeedback" role="status" aria-live="polite" data-state="idle">尚未讀取。按下按鈕才查詢，不會背景輪詢。</div>
+      <div class="ops-grid">
+        <article class="ops-metric"><h3>待審貼文</h3><strong id="opsPending">—</strong><small>正式 ERP 待審狀態</small></article>
+        <article class="ops-metric"><h3>已排程貼文</h3><strong id="opsScheduled">—</strong><small>ERP 本地，不是平台成功回執</small></article>
+        <article class="ops-metric"><h3>發布待核對／重試</h3><strong id="opsDelivery">—</strong><small>待重試、人工、逾時與缺回執；不當作已發布</small></article>
+        <article class="ops-metric"><h3>LINE 備援未處理</h3><strong id="opsLine">—</strong><small>備援收件，不是官方客服實際送達</small></article>
+        <article class="ops-metric"><h3>Meta 備援收件</h3><strong id="opsMeta">—</strong><small>僅收件紀錄，非自動回覆驗收</small></article>
+        <article class="ops-metric"><h3>社群客服</h3><strong id="opsReply">—</strong><small>以身分、權限及實際回執為準</small></article>
+        <article class="ops-metric"><h3>AI 文案生成</h3><strong id="opsAI">—</strong><small>僅檢視設定，不執行模型</small></article>
+        <article class="ops-metric"><h3>資料來源</h3><strong id="opsSource">—</strong><small>此摘要不會修改資料或發布</small></article>
+      </div>
+      <nav class="ops-nav" aria-label="進度管理快捷入口">
+        <a href="/erp.html#tasks">未結案工作</a><a href="/erp.html#products">產品與成分</a><a href="/erp.html#assets">品牌圖片素材</a>
+        <a href="/publishing.html">貼文審核及回執</a><a href="/erp.html#calendar">正式內容排程</a><a href="/social-support.html">客服與備援</a>
+        <a href="/line-support.html">LINE 未解答</a><a href="/business-inquiries.html">商家合作</a><a href="/erp.html#platforms">平台授權</a>
+      </nav>
+      <details class="ops-help"><summary>免費額度與安全守則</summary><p>依 2026/12/26 官方規則：<strong>Workers 每日 100,000 次請求、D1 每日讀取 5,000,000 列、寫入 100,000 列、總儲存 5 GB</strong>。這是方案上限，不代表本帳戶當前剩餘量。此摘要僅按需讀取；不新增排程、不耗 AI 運算、不發訊、不新增資料庫。</p><p>額度將滿或資料不可讀時，以未驗證／暫停顯示，不會持續重試或自動升級。<a href="https://developers.cloudflare.com/workers/platform/limits/" target="_blank" rel="noopener noreferrer">Workers 說明</a> · <a href="https://developers.cloudflare.com/d1/platform/pricing/" target="_blank" rel="noopener noreferrer">D1 說明</a></p></details>
+      <p class="ops-help">整合第一階段：先使用正式 ERP 的資料、任務、素材及貼文功能。原私人企劃與歷史稽核資料仍保留，待逐項比對後才移轉；週四企劃僅供審閱，不會因此新增正式排程。</p>
+    </section>
     <div class="section-heading"><h2 class="section-title" id="daily">日常營運</h2><span>01 / WORKSPACE</span></div><p class="section-note">AI 營運總管每小時巡檢及安全修復；每日 08:00 回報。外部服務依實際連線與驗收結果處理，品質審核與對外發布授權分開。</p><div class="grid">
       <a class="card erp" href="/erp.html"><div class="icon"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg></div><h2>商品、訂單與庫存</h2><span class="mode-tag">ERP／營運中控</span><p>商品、庫存、客戶、訂單、採購與財務。</p><span class="go">查看 ERP 介面 →</span></a>
       <a class="card publish" href="/publishing.html"><div class="icon"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-12 4h4m-4 3h8"/></svg></div><h2>社群貼文中心</h2><p>AI 品質審核、修復、補證、發布管理與系統診斷。委任發布尚未啟用。</p><span class="mode-tag">AI 委任發布建置中</span><br><span class="go">進入貼文中心 →</span></a>
       <a class="card erp" href="/social-support.html"><div class="icon"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H4l2-4a8 8 0 1 1 14-4zM8 11h8m-8 3h5"/></svg></div><h2>LINE 客服與備援</h2><p>客服草稿、人工接手與 AI 營運狀態。</p><span class="mode-tag">免費、無自動發送</span><br><span class="go">開啟內部客服中心 →</span></a>
-      <a class="card hub" href="https://xianjiawei-content-hub.thrivingsky1.chatgpt.site/" target="_blank" rel="noopener noreferrer"><div class="icon"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 6"/></svg></div><h2>品牌素材查詢</h2><p>產品原圖、素材與內容索引。即時同步尚未驗證。</p><span class="mode-tag">輔助查詢・獨立登入</span><br><span class="go">開啟內容總控台 →</span></a>
+      <a class="card hub" href="/erp.html#assets"><div class="icon"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 6"/></svg></div><h2>品牌素材中心</h2><p>使用正式 ERP 素材與產品權威，不把備用庫的資料視為正式同步。</p><span class="mode-tag">同一 Cloudflare Access 登入</span><br><span class="go">開啟正式素材中心 →</span></a>
     </div>
     <div class="section-heading"><h2 class="section-title" id="services">外部服務</h2><span>02 / CONNECTIONS</span></div>
     <p class="section-note">外部服務保留各自登入與權限。此處只提供入口，不代表已同步或已連線。</p>
@@ -47,6 +72,7 @@
       
     </div>
     
+    <details class="tech" id="legacy-workspaces"><summary>原有私人素材總控台（移轉期間保留）</summary><div class="tech-links"><a href="https://xianjiawei-content-hub.thrivingsky1.chatgpt.site/" target="_blank" rel="noopener noreferrer">開啟原私人內容總控台（需獨立登入）</a></div><p class="section-note">保留原有資料及查詢，尚未完成全部移轉。勿重複新增正式貼文。</p></details>
     <details class="tech" id="maintenance"><summary>技術維護入口（平常不用開啟）</summary><div class="tech-links">
       <a href="https://github.com/TS15825868/xianjiawei" target="_blank" rel="noopener noreferrer">官網 GitHub</a>
       <a href="https://github.com/TS15825868/TS-LINE" target="_blank" rel="noopener noreferrer">LINE GitHub</a>
@@ -61,6 +87,55 @@
 </main>
 <script>
 (async()=>{const box=document.getElementById('systemStatus'),text=document.getElementById('statusText');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8000);try{const r=await fetch('/healthz/core',{credentials:'same-origin',cache:'no-store',signal:controller.signal});const t=await r.text();let d=null;try{d=JSON.parse(t)}catch{}if(r.ok&&d&&d.ok===true){box.classList.add('ok');text.textContent=d.maintenanceReadOnly?'正式保護中':'連線正常';}else{box.classList.add('bad');text.textContent='需要檢查';}}catch{box.classList.add('bad');text.textContent='暫時無法讀取';}finally{clearTimeout(timer);}})();
+</script>
+<script id="ops-home-summary">
+(()=>{
+  'use strict';
+  const byId=id=>document.getElementById(id);
+  const button=byId('opsRefresh'),feedback=byId('opsFeedback');
+  const ids=['opsPending','opsScheduled','opsDelivery','opsLine','opsMeta','opsReply','opsAI','opsSource'];
+  const number=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+  const show=(id,value)=>{byId(id).textContent=value===null||value===undefined?'未確認':String(value)};
+  const clear=()=>ids.forEach(id=>show(id,null));
+  let busy=false,notBefore=0;
+  function say(state,message){feedback.dataset.state=state;feedback.textContent=message}
+  function unlockAt(time){notBefore=time;button.disabled=true;setTimeout(()=>{if(!busy&&Date.now()>=notBefore)button.disabled=false},Math.max(0,time-Date.now())+10)}
+  function unavailable(message){clear();say('error',message)}
+  function render(d){
+    if(!d||d.ok!==true||d.readOnly!==true||d.customerSend!==false||d.writes!==0||d.modelCalls!==0||d.data?.d1!=='query_succeeded'||!Number.isFinite(Date.parse(d.checkedAt)))throw Error('invalid_readonly_summary');
+    const data=d.data,post=data.postStatusCounts||{},queue=data.publicationQueue||{},line=data.lineReceiptInbox||{},meta=data.metaReceiptInbox||{},reply=d.socialReplyReadiness||{},caps=d.capabilities||{};
+    show('opsPending',number(post.pending_review));show('opsScheduled',number(post.scheduled));
+    const candidates=['waitingRetry','manualReview','staleSending','publishedMissingRemoteId'].map(k=>number(queue[k]));
+    const delivery=candidates.every(n=>n!==null)?candidates.reduce((a,b)=>a+b,0):null;
+    const total=number(queue.total);
+    show('opsDelivery',queue.schema==='available'&&number(delivery)!==null&&total!==null&&delivery<=total?delivery:null);
+    show('opsLine',line.schema==='available'?number(line.unhandled):null);
+    show('opsMeta',meta.schema==='available'?number(meta.total):null);
+    show('opsReply',reply.autoReplyEnabled===false?'待實測':'未確認');
+    show('opsAI',caps.generativeDraft==='configured_not_live_inference_verified'?'待驗設定':caps.generativeDraft==='disabled_or_free_account_unconfirmed'?'尚未啟用':'未確認');
+    show('opsSource','D1 唯讀');
+    say('ready','更新於 '+new Date(d.checkedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})+'。未確認的欄位不視為零；外部發布與客服不等於正式送達。');
+  }
+  button.addEventListener('click',async()=>{
+    if(busy||Date.now()<notBefore)return;
+    busy=true;button.disabled=true;clear();say('idle','正在讀取正式 ERP 唯讀摘要…');
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+    let resume=Date.now()+120000;
+    try{
+      const response=await fetch('/api/ai-ops/readiness',{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'manual',signal:controller.signal,headers:{Accept:'application/json'}});
+      const d=(response.headers.get('content-type')||'').includes('application/json')?await response.json():null;
+      if(response.status===401||response.status===403||response.type==='opaqueredirect'||response.status===302||response.status===423){
+        unavailable('請確認登入及角色權限；本摘要不會繞過授權。');
+      }else if(response.status===429||d?.code==='d1_free_read_quota_exhausted'){
+        const reset=Date.parse(d?.retryAfterUtc);resume=Number.isFinite(reset)&&reset>Date.now()?reset:Date.now()+3600000;
+        unavailable('已觸及服務用量限制；本頁暫停查核，不自動重試。');
+      }else if(!response.ok||!d){
+        unavailable('摘要暫時無法讀取；未顯示的數字不代表零。');
+      }else{render(d)}
+    }catch{unavailable('摘要暫時無法讀取；請稍後手動查核。')}
+    finally{clearTimeout(timeout);busy=false;unlockAt(resume);}
+  });
+})();
 </script>
 </body>
 </html>
