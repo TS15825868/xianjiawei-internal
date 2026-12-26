@@ -32,12 +32,20 @@ function normalizeInbox(row,allowedAccounts){
  if(row.platform==='threads')return fail('threads_mapping_not_officially_verified');
  const events=[],seen=new Set();let ignored=0;
  for(const entry of scoped){
+  // This worker processes public comments only. A mixed envelope carrying
+  // Messenger/IG DMs or standby delivery is still a private human task.
+  // Do not mark it reviewed (or even suggest a partial comment decision).
+  if(['messaging','standby'].some(key=>Object.hasOwn(entry,key)&&
+    (!Array.isArray(entry[key])||entry[key].length>0)))
+   return fail('private_message_requires_manual_review');
   if(!Array.isArray(entry.changes)||entry.changes.length>MAX_EVENTS)
    return fail('unverified_inbox_changes');
   for(const change of entry.changes){
    if(!change||typeof change!=='object'||Array.isArray(change))
     return fail('unverified_inbox_changes');
    const value=change.value;
+   if(typeof change.field==='string'&&/^(?:messag(?:e|es|ing)(?:_|$)|standby$)/i.test(change.field))
+    return fail('private_message_requires_manual_review');
    if(row.platform==='facebook' && (change.field!=='feed'||value?.item!=='comment'||value?.verb!=='add')){
     ignored++;continue;
    }
