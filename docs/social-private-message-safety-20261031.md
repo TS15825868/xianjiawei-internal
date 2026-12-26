@@ -4,7 +4,7 @@
 
 ## 已核對程式
 - n8n-runtime/social-webhook.mjs：簽章驗證、帳號白名單、持久化收件；回傳 manual_receipt_only，不發送。
-- n8n-runtime/comment-inbox-processor.cjs：僅解析 Facebook feed 留言與 Instagram comments；其他事件忽略，Threads 對應尚未正式驗證。
+- n8n-runtime/comment-inbox-processor.cjs：僅解析 Facebook feed 留言與 Instagram comments；私訊、standby 與訊息相關變更即使和公開留言混合也保留整筆人工收件，不標記 reviewed；其他非留言事件仍依原規則處理。Threads 對應尚未正式驗證。這是離線核心守門，尚無正式私訊或留言自動處理的執行回執。
 - docs/n8n/social-api-integration-20261022.md：Instagram manage_messages 權限列為可測試，不等於私訊 webhook 已訂閱、Token 有效或端到端驗收完成。
 
 ## 私訊正式守門
