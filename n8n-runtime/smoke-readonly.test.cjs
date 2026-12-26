@@ -291,7 +291,8 @@ test('new LINE silent or no-evidence event does not reuse legacy ACK or failure 
    lastCustomerReplyDisposition:disposition,lastCustomerReplyDispositionAt:new Date().toISOString(),
    lastCustomerReplyAcknowledgedAt:new Date().toISOString(),lastCustomerReplyAckApproxMs:99999,
    lastCustomerEventProcessedAt:new Date().toISOString(),lastEventToLineAckApproxMs:99999,
-   lastCustomerResponseAccepted:false,lastWebhookAt:new Date().toISOString(),lastReplyErrorPresent:true
+   lastCustomerResponseAccepted:false,lastWebhookAt:new Date().toISOString(),lastReplyErrorPresent:true,
+   lastCustomerReplyFailureAt:'',lastCustomerReplySuccessAt:'',lastCustomerReplyFailureUnresolved:false
   }));
   assert.equal(x.report.ok,true);
   assert.equal(x.report.line.replyDispositionState,disposition);
@@ -301,6 +302,45 @@ test('new LINE silent or no-evidence event does not reuse legacy ACK or failure 
   assert.equal(x.report.line.replyFailureUnresolved,false);
   assert.equal(x.report.line.customerReplyE2EVerified,false);
   assert.equal(x.requests.length,8);
+ }
+});
+test('actual SDK failure survives a later silent event and only actual SDK ACK clears it',async()=>{
+ const at=new Date(Date.now()-1000).toISOString();
+ for(const [unresolved,successAt,expected] of [[true,'',true],[true,at,true],[false,at,false]]){
+  const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+   lastCustomerReplyDisposition:'silent',lastCustomerReplyDispositionAt:new Date().toISOString(),
+   lastCustomerReplyFailureAt:at,lastCustomerReplySuccessAt:successAt,lastCustomerReplyFailureUnresolved:unresolved,
+   lastCustomerResponseAccepted:true,lastReplyErrorPresent:false
+  }));
+  assert.equal(x.report.ok,true,'silent event itself is not a reply failure');
+  assert.equal(x.report.line.recentReplyUnconfirmed,false);
+  assert.equal(x.report.line.recentReplyAckObserved,false);
+  assert.equal(x.report.line.replyFailureEvidence,'explicit_sdk_history');
+  assert.equal(x.report.line.replyFailureUnresolved,expected);
+  assert.equal(x.report.warnings.some(m=>m.includes('回覆失敗紀錄')),expected);
+ }
+});
+test('a stale SDK failure cannot become recent just because a new silent webhook arrives',async()=>{
+ const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+  lastCustomerReplyDisposition:'silent',lastCustomerReplyDispositionAt:new Date().toISOString(),
+  lastCustomerReplyFailureAt:'2026-09-01T00:00:00Z',lastCustomerReplySuccessAt:'',lastCustomerReplyFailureUnresolved:true,
+  lastWebhookAt:new Date().toISOString(),lastReplyErrorPresent:true
+ }));
+ assert.equal(x.report.ok,true);
+ assert.equal(x.report.line.replyFailureEvidence,'explicit_sdk_history');
+ assert.equal(x.report.line.replyFailureUnresolved,false);
+});
+test('invalid or absent SDK history preserves legacy operational warning separately from a silent event',async()=>{
+ for(const history of [{},{lastCustomerReplyFailureAt:'',lastCustomerReplySuccessAt:'',lastCustomerReplyFailureUnresolved:true}]){
+  const x=await exercise(r=>Object.assign(r[lineUrl].body,{
+   lastCustomerReplyDisposition:'silent',lastCustomerReplyDispositionAt:new Date().toISOString(),
+   lastWebhookAt:new Date().toISOString(),lastReplyErrorPresent:true,...history
+  }));
+  assert.equal(x.report.ok,true);
+  assert.equal(x.report.line.replyFailureEvidence,'legacy_unverified');
+  assert.equal(x.report.line.replyFailureUnresolved,true);
+  assert.equal(x.report.line.recentReplyUnconfirmed,false);
+  assert.equal(x.report.line.recentReplyAckObserved,false);
  }
 });
 test('fresh explicit failure surfaces even if legacy success exists; stale failure is not a fresh incident',async()=>{
