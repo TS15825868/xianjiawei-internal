@@ -111,5 +111,23 @@ test('page is opt-in with escaped text, and full-system dispatch protects mainte
   assert.doesNotMatch(html,/innerHTML|setInterval|localStorage|sessionStorage/);
   const entry=readFileSync(new URL('../src/full-system-entry.js',import.meta.url),'utf8');
   assert.match(entry,/path===historicalArchiveApi\)\{if\(maintenance\)return maintenanceLocked/);
-  assert.match(entry,/path==='\/historical-archive.html'[\s\S]*?(profile\?\.role!=='owner')[\s\S]*?serveAsset\(request,env,path\)/);
+  assert.match(entry,/path==='\/historical-archive.html'[\s\S]*?(profile\?\.role!=='owner')[\s\S]*?serveAsset\(request,env,'\/historical-archive.html'\)/);
+  assert.match(entry,/path===foodPlannerApiPath/);
+  const home=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(home,/href="\/historical-archive.html"/);assert.match(home,/href="\/food-planner.html"/);
+  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));assert.ok(pkg.scripts.check.includes('tools/test-historical-archive.mjs'));assert.ok(pkg.scripts['build:static'].includes('cp historical-archive.html dist/historical-archive.html'));
+});
+
+test('actual full-system entry denies unsigned archive HTML/API and locks maintenance',async()=>{
+  const {default:full}=await import('../src/full-system-entry.js');
+  let reads=0,assets=0;
+  const env={DB:{prepare(){reads++;throw Error('no signed profile expected')},batch(){throw Error('no write expected')}},ASSETS:{fetch(){assets++;throw Error('must not serve private asset')}},POLICY_AUD:'synthetic',TEAM_DOMAIN:'https://access.invalid'};
+  for(const path of ['/historical-archive.html','/historical-archive','/historical-archive/']){
+    const req=new Request('https://erp.invalid'+path);
+    assert.equal((await full.fetch(req,env,{})).status,401);
+    assert.equal((await full.fetch(req,{...env,TEMP_DISABLE_ACCESS:'true'},{})).status,423);
+  }
+  const q=get('scope=risk_history');
+  assert.equal((await full.fetch(q,env,{})).status,401);
+  assert.equal((await full.fetch(q,{...env,TEMP_DISABLE_ACCESS:'true'},{})).status,423);
+  assert.equal(reads,0);assert.equal(assets,0);
 });

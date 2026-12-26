@@ -9,7 +9,7 @@ const scopes=Object.freeze({
 });
 const MAX_BATCH=10, MAX_BODY_BYTES=100*1024, MAX_ITEM_BYTES=20*1024, WINDOW=20;
 const fields=['scope','source_id','source_native_id','source_site_id','source_site_version','source_commit','source_snapshot_at','source_collection','source_refs','title','historical_status','historical','read_only','authority','asset_hashes','record','record_sha256'];
-const headers={'cache-control':'no-store','x-content-type-options':'nosniff'};
+const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin','referrer-policy':'no-referrer'};
 const respond=(body,status=200)=>Response.json(body,{status,headers});
 const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b1f3b">
+<title>仙加味｜家常食材與社群企劃</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;--navy:#0b1f3b;--cream:#f7f4ed;--border:#d7cfbd;--muted:#4b5968;--red:#8a292e;--gold:#b29155}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--navy);line-height:1.65;font-size:16px}main{max-width:1160px;margin:auto;padding:clamp(16px,4vw,32px)}header{border-bottom:1px solid var(--border);padding-bottom:20px}h1{font-size:clamp(26px,5vw,36px);line-height:1.25;margin:12px 0}h2{font-size:22px;margin:0 0 8px}h3{font-size:19px;margin:7px 0}p{margin:8px 0}small{font-size:14px}.stamp{color:var(--red);font-weight:700}.notice{padding:12px 14px;background:#fff;border:1px solid var(--border);border-radius:10px;margin:16px 0}.notice[data-error="true"]{border-color:#b43b41;color:#82232b}.toolbar,.actions,.tags{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.toolbar{margin:16px 0}.button,button,input,select,textarea{font:inherit}button,.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 14px;background:#fff;color:var(--navy);border:1px solid var(--border);border-radius:8px;font-weight:700;text-decoration:none;cursor:pointer;text-align:center}button.primary{background:var(--navy);color:white;border-color:var(--navy)}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,.button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.hint{font-size:14px;color:var(--muted)}.panel{background:#fff;padding:16px;border:1px solid var(--border);border-radius:12px;margin:16px 0}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}label{display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:15px}input,select,textarea{width:100%;padding:10px;border:1px solid #b5aa95;border-radius:8px;min-height:46px;background:#fff;color:#172a42}textarea{min-height:102px;resize:vertical}input[type=file]{padding:10px;max-width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px}.card{border:1px solid var(--border);background:#fff;border-radius:12px;padding:16px;min-width:0;overflow-wrap:anywhere}.card dt{font-weight:700;font-size:14px;color:var(--muted)}.card dd{margin:0 0 7px}.tag{font-size:14px;border-radius:16px;background:#eee7db;padding:3px 10px;color:var(--navy)}.tag.hold{color:#8a292e;background:#f5e5e5}.tag.done{color:#285448;background:#e7f0e8}.card p{white-space:pre-wrap}.date{font-weight:700}.summary{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}.detail{white-space:pre-wrap;overflow-wrap:anywhere}.detail dt{font-weight:700;margin-top:12px}.detail dd{margin:0;color:#24354d}dialog{max-width:min(100% - 24px,820px);max-height:90vh;border:1px solid var(--border);border-radius:14px;padding:0;background:#fff;color:var(--navy)}dialog::backdrop{background:#0b1f3b80}.dialog-inner{padding:20px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.full{grid-column:1/-1}.dialog-actions{position:sticky;bottom:0;background:#fff;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--border);margin-top:16px}.empty{padding:22px;background:#fff;border:1px dashed var(--border);border-radius:10px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:650px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--border);vertical-align:top}th{font-size:15px}.meta{font-size:15px;color:var(--muted)}@media(max-width:560px){.fields{grid-template-columns:1fr}.toolbar>button,.toolbar>.button{flex:1}.dialog-inner{padding:14px}.filters{grid-template-columns:1fr 1fr}.filters .search{grid-column:1/-1}.actions>button{flex:1}.summary{align-items:stretch}.card{padding:14px}}
+</style></head>
+<body><main>
+<header><a class="button" href="/">回到營運總控台</a> <span class="stamp">仙加味｜私人審閱工作區</span>
+<h1>家常食材圖鑑與社群企劃</h1>
+<p>企劃、素材線索、文案及影片腳本共用一套內部登入；<strong>此頁沒有正式發布、排程、刪除或自動核准功能。</strong></p>
+<p class="hint">日期與既有發布狀態只保留作參考，並非實際平台操作或回執。每篇採完整獨立主題，不拼湊、不重複；標題去重不能取代內容實際核對。</p></header>
+<div id="notice" role="status" aria-live="polite" class="notice">尚未讀取，請按「讀取資料」。沒有背景查詢或自動重試。</div>
+<div class="toolbar"><button class="primary" id="load" type="button">讀取資料</button><button id="more" type="button" disabled>讀取下批</button><button id="add" type="button" disabled>新增企劃</button><button id="import" type="button" disabled>匯入私人備份</button><button id="export" type="button" disabled>匯出已完整讀取資料</button></div>
+<section class="panel" aria-label="篩選企劃">
+<h2>搜尋與篩選</h2><p class="hint">篩選僅在已讀取資料中運作，不另外掃描資料庫；若還有下一批，請手動讀取以完成搜尋。</p>
+<div class="filters">
+<label class="search">關鍵字<input id="search" type="search" placeholder="標題、食材、文字或備註"></label>
+<label>主題<select id="kind"><option value="">全部類型</option></select></label>
+<label>平台<select id="platform"><option value="">全部平台</option></select></label>
+<label>審核狀態<select id="review"><option value="">全部審核</option></select></label>
+<label>企劃狀態<select id="schedule"><option value="">全部狀態</option></select></label>
+<label>季節<select id="season"><option value="">全部季節</option></select></label>
+<label>甜／鹹<select id="flavor"><option value="">全部風味</option></select></label>
+<label>冷／熱<select id="temperature"><option value="">全部冷熱</option></select></label>
+<label>烹調方式<select id="method"><option value="">全部方式</option></select></label>
+<label>優先<select id="priority"><option value="">全部優先</option></select></label>
+<label>日期起<input id="start" type="date"></label>
+<label>日期迄<input id="end" type="date"></label>
+<label>排序<select id="sort"><option value="date">日期</option><option value="priority">優先</option><option value="title">標題</option></select></label>
+<label>顯示<select id="view"><option value="card">企劃卡片</option><option value="table">日期與進度表</option><option value="video">短影音腳本</option><option value="festival">節氣節慶</option><option value="food">食材圖鑑</option></select></label>
+</div><div class="toolbar"><button id="clear" type="button">清除篩選</button><span id="count" class="meta"></span></div>
+</section>
+<section aria-label="企劃資料"><div class="summary"><h2>企劃清單</h2><p class="hint" id="pages"></p></div><div id="entries" class="grid"></div></section>
+<section class="panel"><h2>素材和正式發布的界線</h2><p>圖片／影片檔保留在原有私人備份及已授權素材庫；更改素材代號或來源時，解除過時 ERP 原圖連結，原始備份不刪除；此處保留素材代號與來源連結，不複製大型檔案到 D1，也不自動開啟外部網站。</p><p>正式排程、平台回執及貼文守門仍由既有貼文中心管理。匯入不覆蓋現有資料；同 ID 或正規化標題衝突時整批退出。歷史封存或暫緩狀態會完整保留。</p></section>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-inner"><h2 id="dialogTitle"></h2><div id="dialogBody"></div><div id="dialogActions" class="dialog-actions"></div><p id="dialogNotice" role="status" aria-live="polite" class="meta"></p></div></dialog>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=String(txt);return e;};
+const forms=[
+ ['title','標題','text'],['kind','主題類型',['食材圖鑑','料理搭配','短影音','節氣','節慶','品牌故事']],['ingredients','食材名稱／搭配','text'],['visual','視覺素材代號（參照私人原檔）','text'],['assetLink','素材原檔／來源 HTTPS 網址','url'],['season','季節／節日','text'],['flavor','甜／鹹','text'],['temperature','冰／熱','text'],['method','烹調方法','text'],['culture','飲食文化／日常介紹','area'],['pairing','家常使用方式與搭配','area'],['copy','社群貼文文案方向','area'],['script','短影音腳本','area'],['ai','小鹿 AI 製作指令','area'],['platforms','預計發布平台','text'],['date','參考／建議日期（不排程）','date'],['schedule','企劃狀態（只記錄）',['企劃建議','素材待補','既有正式排程（待回執）','已發布（已核實）','暫緩／封存']],['review','審核狀態（只記錄）',['待審閱','審閱中','證據待補','已審閱（僅企劃）','既有審核完成']],['priority','優先',['高','中','低']],['notes','備註與去重提醒','area']];
+const keys=forms.map(f=>f[0]);const tokenize=v=>String(v||'').split(/[、,，／]/).map(s=>s.trim()).filter(Boolean);
+let records=[],mediaReferences=Object.create(null),cursor=null,loaded=false,busy=false,locked=false;
+const friendly={storage_unavailable:'資料未就緒或讀取失敗；未進行變更。',access_required:'登入已失效，請重新驗證。',owner_required:'僅供擁有者使用。',maintenance_locked:'系統維護中，未進行變更。',conflict_no_changes:'ID 或標題已存在，整批未寫入。',revision_conflict_no_changes:'另一個裝置已修改此筆。請重新讀取，未覆蓋原有資料。',invalid_entry:'企劃欄位或格式不正確。',duplicate_in_import:'備份檔有重複 ID 或標題，未匯入。',invalid_import_size:'每批匯入須為 1 至 50 筆。',binary_not_allowed:'備份含內嵌圖片；請保留原檔並使用素材線索，未匯入。',body_too_large:'資料超過單次上限 256 KiB，請聯絡管理作業處理。',invalid_asset_reference:'素材來源必須是有效的 HTTPS 網址。',invalid_media_reference:'素材識別資料格式錯誤；未進行寫入。',invalid_field:'缺少欄位或欄位超過長度限制。',invalid_date:'日期格式不正確。',invalid_choice:'選項格式不正確。',import_readback_required:'匯入結果未明，請先重新讀取核對，勿重複提交。',storage_readback_required:'寫入結果未明，請先重新讀取核對。'};
+function note(s,bad=false){$('notice').textContent=s;$('notice').dataset.error=String(bad);}
+function msg(s){$('dialogNotice').textContent=s;}
+function button(t,handler,cls){const b=el('button',cls,t);b.type='button';b.addEventListener('click',handler);return b;}
+function control(){ $('load').disabled=busy||locked;$('more').disabled=busy||locked||!loaded||!cursor;$('add').disabled=busy||locked||!loaded;$('import').disabled=busy||locked||!loaded;$('export').disabled=busy||!loaded||!!cursor;}
+async function api(url,body){
+ const opts={credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'accept':'application/json'}};
+ if(body){opts.method='POST';opts.headers['content-type']='application/json';opts.headers['x-xjw-food-planner-action']=body.action;opts.body=JSON.stringify(body);}
+ let res,j;
+ try{res=await fetch(url,opts);j=await res.json();}catch{throw new Error('連線失敗；尚未確認結果。請先重新讀取，勿重複提交。');}
+ if(!res.ok||j.reviewOnly!==true||j.socialPublishing!==false){
+  if([401,403,423,429,503].includes(res.status)){locked=true;control();}
+  throw new Error(friendly[j.code]||'操作未確認。請檢查資料後再試。');
+ }
+ return j;
+}
+function option(id,values){const select=$(id),old=select.value;const first=select.options[0].cloneNode(true);select.replaceChildren(first);for(const v of values){const o=el('option','',v);o.value=v;select.append(o);}if([...select.options].some(o=>o.value===old))select.value=old;}
+const filterEntries={kind:'kind',platform:'platforms',review:'review',schedule:'schedule',season:'season',flavor:'flavor',temperature:'temperature',method:'method',priority:'priority'};
+function refreshFilters(){for(const [f,k] of Object.entries(filterEntries)){option(f,[...new Set(records.flatMap(r=>tokenize(r[k])))].sort((a,b)=>a.localeCompare(b,'zh-Hant')));}}
+function filtered(){
+ const terms=$('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ const view=$('view').value;
+ const rows=records.filter(r=>{
+  if(view==='video'&&!r.script)return false;
+  if(view==='food'&&!['食材圖鑑','料理搭配'].includes(r.kind))return false;
+  if(view==='festival'&&!['節氣','節慶'].includes(r.kind))return false;
+  if(terms.length&&!terms.every(t=>keys.map(k=>r[k]||'').join(' ').toLowerCase().includes(t)))return false;
+  for(const [f,k] of Object.entries(filterEntries))if($(f).value&&r[k]!==$(f).value&&!tokenize(r[k]).includes($(f).value))return false;
+  return (!$('start').value||(r.date&&r.date>=$('start').value))&&(!$('end').value||(r.date&&r.date<=$('end').value));
+ });
+ const p={高:0,中:1,低:2};return rows.sort((a,b)=>$('sort').value==='title'?a.title.localeCompare(b.title,'zh-Hant'):$('sort').value==='priority'?(p[a.priority]??3)-(p[b.priority]??3)||(a.date||'9999').localeCompare(b.date||'9999'):(a.date||'9999').localeCompare(b.date||'9999'));
+}
+function tag(t,cls=''){return el('span','tag '+cls,t);}
+function mediaFor(r){return Object.hasOwn(mediaReferences,r.id)?mediaReferences[r.id]:null;}
+function mediaLink(r){const m=mediaFor(r);if(!m||!/^\/media\/IMG-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m.path))return null;const a=el('a','button','查看 ERP 原圖（依匯入證據）');a.href=m.path;a.target='_blank';a.rel='noopener noreferrer';return a;}
+function render(){
+ const list=$('entries'),rows=filtered(),view=$('view').value;list.replaceChildren();$('count').textContent='顯示 '+rows.length+'／已讀取 '+records.length+' 筆';$('pages').textContent=!loaded?'尚未讀取':cursor?'仍有下一批資料':'本次已讀至最後一批';
+ if(!rows.length){list.append(el('p','empty',loaded?'沒有符合條件的企劃。':'按上方「讀取資料」載入。'));return;}
+ if(view==='table'){
+  const wrap=el('div','tablewrap'),table=el('table'),head=el('thead'),tr=el('tr');for(const t of ['參考日期','主題','類型／優先','平台','企劃／審核','操作'])tr.append(el('th','',t));head.append(tr);table.append(head);
+  const body=el('tbody');for(const r of rows){const tr=el('tr');for(const t of [r.date||'未指定',r.title,r.kind+'／'+r.priority,r.platforms,r.schedule+'／'+r.review])tr.append(el('td','',t));const td=el('td');td.append(button('查看',()=>detail(r)),button('編輯',()=>edit(r)));tr.append(td);body.append(tr);}table.append(body);wrap.append(table);list.append(wrap);return;
+ }
+ for(const r of rows){
+  const card=el('article','card'),tags=el('div','tags');tags.append(tag(r.kind),tag(r.priority+'優先'),tag(r.schedule,r.schedule.includes('封存')?'hold':r.schedule.includes('已發布')?'done':''));
+  card.append(tags,el('h3','',r.title),el('p','date',r.date?'參考／建議：'+r.date:'未指定日期'),el('p','',view==='video'?r.script:(r.culture||r.pairing)));
+  const dl=el('dl');for(const [k,label] of [['ingredients','食材'],['pairing','搭配'],['method','烹調'],['platforms','平台'],['review','審核'],['visual','素材代號']])if(r[k])dl.append(el('dt','',label),el('dd','',r[k]));
+  const actions=el('div','actions');actions.append(button('查看完整企劃',()=>detail(r)),button('編輯',()=>edit(r),'primary'));const mlink=mediaLink(r);if(mlink)actions.append(mlink);else if(r.visual)card.append(el('p','hint','素材保留於原私人備份；未連結 ERP 原圖。'));card.append(dl,actions);list.append(card);
+ }
+}
+function changed(){refreshFilters();render();control();}
+async function load(reset){
+ if(busy||(!reset&&(!loaded||!cursor)))return;
+ busy=true;locked=false;control();note('正在讀取資料…');
+ try{
+  const j=await api('/api/food-planner?limit=25'+(!reset&&cursor?'&cursor='+encodeURIComponent(cursor):''));
+  if(!Array.isArray(j.entries))throw new Error('資料回應不正確。');
+  records=reset?j.entries:[...new Map([...records,...j.entries].map(r=>[r.id,r])).values()];mediaReferences=Object.assign(Object.create(null),reset?{}:mediaReferences,j.mediaReferences||{});cursor=j.nextCursor;loaded=true;note('已讀取 '+records.length+' 筆；'+(cursor?'可手動讀取下一批。':'已到最後一批。'));
+ }catch(e){if(reset){records=[];mediaReferences=Object.create(null);cursor=null;loaded=false;}note(e.message,true);}
+ finally{busy=false;changed();}
+}
+function open(title){$('dialogTitle').textContent=title;$('dialogBody').replaceChildren();$('dialogActions').replaceChildren();msg('');if(!$('dialog').open)$('dialog').showModal();}
+const close=()=>$('dialog').close();
+function safeLink(value){try{const u=new URL(value);return u.protocol==='https:'&&u.hostname&&!u.username&&!u.password&&!/[\x00-\x20\x7f]/.test(value);}catch{return false;}}
+function detail(r){
+ open(r.title);const dl=el('dl','detail');for(const [k,label] of forms){if(k==='title'||!r[k])continue;const dd=el('dd');if(k==='assetLink'&&safeLink(r[k])){const a=el('a','','開啟素材來源（私人權限）');a.href=r[k];a.target='_blank';a.rel='noopener noreferrer';dd.append(a);}else dd.textContent=r[k];dl.append(el('dt','',label),dd);}
+ const m=mediaFor(r),mlink=mediaLink(r);if(m&&mlink){const dd=el('dd');dd.append(mlink,el('p','hint','匯入的精確原圖證據：'+m.bytes+' bytes，SHA-256 '+m.sha256));dl.append(el('dt','','ERP 原圖連結'),dd);}else if(r.visual)dl.append(el('dt','','ERP 原圖連結'),el('dd','','未連結；原私人備份檔案及既有來源線索保留。'));
+ dl.append(el('dt','','資料修訂版本'),el('dd','',r.revision));$('dialogBody').append(dl);$('dialogActions').append(button('關閉',close),button('編輯',()=>edit(r),'primary'));
+}
+function edit(r){
+ if(!loaded||busy||locked){note('資料尚未就緒，未開放編輯。',true);return;}
+ const original=r||{id:crypto.randomUUID(),revision:0,...Object.fromEntries(keys.map(k=>[k,''])),kind:'食材圖鑑',schedule:'企劃建議',review:'待審閱',priority:'中',platforms:'Facebook、Instagram、Threads'};
+ open(r?'編輯企劃':'新增企劃');const form=el('form','fields');const inp={};
+ for(const [k,label,type] of forms){
+  const l=el('label',type==='area'?'full':'',label);let e;
+  if(Array.isArray(type)){e=el('select');for(const val of type){const o=el('option','',val);o.value=val;e.append(o);}}
+  else if(type==='area'){e=el('textarea');}else{e=el('input');e.type=type;}
+  e.value=original[k]||'';e.id='edit-'+k;e.name=k;e.maxLength=k==='title'?180:k==='assetLink'?2048:k==='visual'?80:8000;
+  if(k==='title')e.required=true;if(!r&&['schedule','review'].includes(k))e.disabled=true;
+  l.append(e);form.append(l);inp[k]=e;
+ }
+ form.addEventListener('submit',event=>event.preventDefault());$('dialogBody').append(form);
+ const save=button('儲存企劃（不發布）',async()=>{
+  if(busy||locked||!form.reportValidity())return;
+  const entry={...original};for(const k of keys)entry[k]=inp[k].value;
+  busy=true;save.disabled=true;control();msg('正在儲存…');
+  try{
+   const j=await api('/api/food-planner',{action:r?'edit':'create',entry});
+   if(!j.entry)throw new Error('未取得結果；請先重新讀取。');
+   records=records.filter(x=>x.id!==j.entry.id).concat(j.entry);const cleared=Boolean(r&&mediaFor(r)&&(r.visual!==j.entry.visual||r.assetLink!==j.entry.assetLink));if(cleared)delete mediaReferences[j.entry.id];close();note(cleared?'已儲存企劃；素材代號或來源已變更，原 ERP 圖連結已解除。本次無發布或排程，原始備份保留。':'已儲存企劃資料；沒有發布或排程。');
+  }catch(e){msg(e.message);save.disabled=false;}
+  finally{busy=false;changed();}
+ },'primary');
+ $('dialogActions').append(button('取消',close),save);
+}
+function importDialog(){
+ open('匯入私人備份（保持原 ID 與狀態）');
+ $('dialogBody').append(el('p','','匯入只接受原本 version:1 JSON，每批 1 至 50 筆、256 KiB 以下。任何 ID 或標題衝突，整批不寫入、不覆蓋、不重設日期或狀態；沒有自動發布。'));
+ const file=el('input');file.type='file';file.accept='application/json,.json';
+ const l=el('label','','選擇私人企劃備份 JSON');l.append(file);$('dialogBody').append(l);
+ const list=el('div','detail');$('dialogBody').append(list);let payload=null;
+ const submit=button('確認完整匯入（不發布）',async()=>{
+  if(!payload||busy||locked)return;busy=true;submit.disabled=true;control();msg('正在匯入…');
+  try{
+   const j=await api('/api/food-planner',{action:'import',confirm:'preserve-exact-review-only',version:1,entries:payload.entries,...(payload.mediaReferences?{mediaReferences:payload.mediaReferences}:{})});
+   close();records=[];mediaReferences=Object.create(null);loaded=false;cursor=null;note('已匯入 '+j.imported+' 筆；請重新讀取核對，未發布或排程。');
+  }catch(e){msg(e.message);submit.disabled=false;}
+  finally{busy=false;changed();}
+ },'primary');submit.disabled=true;
+ file.addEventListener('change',async()=>{
+  payload=null;submit.disabled=true;list.replaceChildren();msg('');
+  try{
+   const chosen=file.files[0];if(!chosen||chosen.size>262144)throw new Error('請選擇適當大小 JSON 備份。');
+   const j=JSON.parse(await chosen.text());if(j.version!==1||!Array.isArray(j.entries)||!j.entries.length||j.entries.length>50)throw new Error('備份格式錯誤或超過 50 筆。');
+   const ids=new Set(),titles=new Set();const ul=el('ul');
+   for(const r of j.entries){
+    if(!r||typeof r.id!=='string'||typeof r.title!=='string'||!Number.isInteger(r.revision))throw new Error('企劃識別格式不正確。');
+    const t=r.title.normalize('NFKC').replace(/[\s\p{P}]+/gu,'').toLocaleLowerCase('zh-Hant');
+    if(ids.has(r.id)||titles.has(t))throw new Error('備份有同 ID 或同標題。');
+    if(r.uploadedImage)throw new Error('備份含內嵌圖片，請聯絡管理作業處理，未寫入。');
+    ids.add(r.id);titles.add(t);ul.append(el('li','',r.title+'｜'+(r.date||'未指定')+'｜'+r.schedule+'／'+r.review));
+   }
+   list.append(el('p','','待匯入 '+j.entries.length+' 筆；正式匯入前仍會在伺服器驗證全部欄位。'),ul);if(j.mediaReferences)list.append(el('p','hint','另有 '+Object.keys(j.mediaReferences).length+' 筆原圖識別連結；不傳輸圖片檔，伺服器會驗證格式。'));payload=j;submit.disabled=false;
+  }catch(e){msg(e.message);}
+ });
+ $('dialogActions').append(button('取消',close),submit);
+}
+function exportFull(){
+ if(!loaded||cursor||busy)return;
+ const blob=new Blob([JSON.stringify({version:1,entries:records,...(Object.keys(mediaReferences).length?{mediaReferences}:{})},null,2)+'\n'],{type:'application/json'});
+ const a=el('a');a.href=URL.createObjectURL(blob);a.download='仙加味-私人企劃備份.json';a.click();const u=a.href;setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+$('load').addEventListener('click',()=>load(true));$('more').addEventListener('click',()=>load(false));$('add').addEventListener('click',()=>edit(null));$('import').addEventListener('click',importDialog);$('export').addEventListener('click',exportFull);
+for(const id of ['search',...Object.keys(filterEntries),'start','end','sort','view'])$(id).addEventListener(id==='search'?'input':'change',render);
+$('clear').addEventListener('click',()=>{for(const id of ['search',...Object.keys(filterEntries),'start','end'])$(id).value='';render();});
+render();control();
+</script></body></html>

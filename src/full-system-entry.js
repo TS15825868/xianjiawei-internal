@@ -7,6 +7,7 @@ import productionApp,{verifyFastAccess} from './production-entry.js';
 import {socialAiDraft} from './social-ai-draft.js';
 import {socialContentDraft} from './social-content-draft.js';
 import {privateMascotReference,mascotReferencePath} from './private-mascot-reference.js';
+import {foodPlannerApi,foodPlannerApiPath,foodPlannerPath,checkFoodPlannerOwner} from './food-planner.js';
 import {collectMetaHistoryOnce} from './meta-history-readonly.js';
 import {collectNativeBrandRouteOnce} from './meta-native-readiness-audit.js';
 import {aiOperationsReadiness} from './ai-operations-readiness.js';
@@ -231,20 +232,40 @@ export default{
     const maintenance=maintenanceNoLogin(env);
 
     if(maintenance&&['POST','PUT','PATCH','DELETE'].includes(request.method)&&path.startsWith('/api/'))return maintenanceLocked(path);
-    if(path===historicalArchiveApi){if(maintenance)return maintenanceLocked(path,{privateRead:true});return historicalArchive(request,env,{authenticate:verifyFastAccess});}
-    if(path==='/historical-archive.html'){
-      if(maintenance)return maintenanceLocked(path,{privateRead:true});
-      if(request.method!=='GET')return json({code:'method_not_allowed'},405);
-      let profile;try{profile=await verifyFastAccess(request,env)}catch{return json({code:'access_required'},401)}
-      if(profile?.role!=='owner'||Number(profile?.active)!==1)return json({code:'owner_only'},403);
-      return serveAsset(request,env,path);
-    }
     if(path==='/api/line-support-topics'){if(maintenance)return maintenanceLocked(path,{privateRead:true});return lineSupportTopics(request,env,{authenticate:verifyFastAccess});}
     if(path==='/api/line-support-knowledge'){if(maintenance)return maintenanceLocked(path,{privateRead:true});return lineSupportKnowledge(request,env,verifyFastAccess);}
     if(path===managementPath && !maintenance)return businessInquiryManagement(request,env,verifyFastAccess);
     if(path==='/api/internal/business-inquiries')return businessInquiryIntake(request,env);
     if(path===acquisitionPath){if(maintenance)return maintenanceLocked(path,{privateRead:true});return acquisitionDataReadiness(request,env,{authenticate:verifyFastAccess});}
     if(path===mascotReferencePath){if(maintenance)return maintenanceLocked(path,{privateRead:true});return privateMascotReference(request,env,{authenticate:verifyFastAccess});}
+    if(path===historicalArchiveApi){if(maintenance)return maintenanceLocked(path,{privateRead:true});return historicalArchive(request,env,{authenticate:verifyFastAccess});}
+    if(path==='/historical-archive.html'||path==='/historical-archive'||path==='/historical-archive/'){
+      if(maintenance)return maintenanceLocked(path,{privateRead:true});
+      if(request.method!=='GET')return json({code:'method_not_allowed'},405);
+      let profile;try{profile=await verifyFastAccess(request,env)}catch{return json({code:'access_required'},401)}
+      if(profile?.role!=='owner'||Number(profile?.active)!==1)return json({code:'owner_only'},403);
+      const asset=await serveAsset(request,env,'/historical-archive.html');
+      const headers=new Headers(asset.headers);
+      headers.set('cache-control','private, no-store');
+      headers.set('cross-origin-resource-policy','same-origin');
+      headers.set('referrer-policy','no-referrer');
+      headers.set('x-frame-options','DENY');
+      headers.set('content-security-policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+      return new Response(asset.body,{status:asset.status,headers});
+    }
+    if(path===foodPlannerApiPath)return foodPlannerApi(request,env,{authenticate:verifyFastAccess});
+    if(path===foodPlannerPath||path==='/food-planner'||path==='/food-planner/'){
+      if(request.method!=='GET')return json({error:'Method not allowed'},405);
+      const denied=await checkFoodPlannerOwner(request,env,verifyFastAccess);if(denied)return denied;
+      const asset=await serveAsset(request,env,foodPlannerPath);
+      const headers=new Headers(asset.headers);
+      headers.set('cache-control','private, no-store');
+      headers.set('cross-origin-resource-policy','same-origin');
+      headers.set('referrer-policy','no-referrer');
+      headers.set('x-frame-options','DENY');
+      headers.set('content-security-policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+      return new Response(asset.body,{status:asset.status,headers});
+    }
     if(path==='/api/ai-ops/readiness')return aiOperationsReadiness(request,env,{authenticate:verifyFastAccess});
     if(path==='/api/line-handoff'||path.startsWith('/api/line-handoff/'))return lineHandoffApi(request,env,{authenticate:verifyFastAccess});
     if(path==='/api/social-ai/draft')return socialAiDraft(request,env,{authenticate:verifyFastAccess});
