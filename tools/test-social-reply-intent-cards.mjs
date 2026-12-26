@@ -83,7 +83,7 @@ test('changing channel updates preview while retaining correct card; copy still 
 const factsScript=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 assert.ok(factsScript,'formal product draft script is present');
 function setupFacts(){
- const fields={product:element('guilu-gao'),topic:element('ingredients'),result:element(),status:element(),generate:element(),copy:element(),'check-ai-ops':element(),'ai-ops-status':element(),'ai-ops-summary':element(),'load-line-handoffs':element(),'line-handoff-status':element(),'line-handoff-list':element()};
+ const fields={product:element('guilu-gao'),topic:element('ingredients'),result:element(),status:element(),generate:element(),copy:element(),'check-ai-ops':element(),'ai-ops-status':element(),'ai-ops-summary':element(),'load-line-handoffs':element(),'prev-line-handoffs':element(),'next-line-handoffs':element(),'line-handoff-status':element(),'line-handoff-list':element()};
  const requests=[],writes=[];
  const document={getElementById:id=>fields[id]};
  const fetch=(url,args)=>new Promise(resolve=>requests.push({url,args,resolve}));
