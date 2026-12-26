@@ -323,3 +323,39 @@ test('inbox restore DDL grants only verified review transitions to the private w
  assert.ok(src.includes("SET status='reviewed'"));
  assert.ok(src.includes("AND status='manual'"));
 });
+
+// Mixed signed envelopes must not hide a private customer inquiry when the
+// comment-only processor updates the whole receipt to reviewed.
+test('Messenger and Instagram private events stay manual even when mixed with public comments',async()=>{
+ for(const [platform,base] of [['facebook',page],['instagram',instagram]]){
+  for(const section of ['messaging','standby','messages','messaging_postbacks','message_reactions']){
+   const payload=JSON.parse(JSON.stringify(base));
+   if(section==='messaging'||section==='standby')payload.entry[0][section]=[{sender:{id:'900'},message:{text:'synthetic private question'}}];
+   else payload.entry[0].changes.push({field:section,value:{text:'synthetic private question'}});
+   const normalized=normalizeInbox(row(platform,payload),allowed);
+   assert.equal(normalized.ok,false);
+   assert.equal(normalized.reason,'private_message_requires_manual_review');
+   assert.deepEqual(normalized.events,[]);
+   assert.doesNotMatch(JSON.stringify(normalized),/synthetic private question/);
+   const x=processorScenario({platform,payload});const result=await x.processor.process();
+   assert.equal(result.held,1);assert.equal(result.reviewed,0);assert.equal(result.sent,false);
+   assert.equal(x.resolved(),0);
+   assert.equal(x.calls.some(c=>c.sql.includes('UPDATE xjw_social.webhook_inbox')),false);
+  }
+ }
+});
+
+test('private-only webhook with no change list remains held before public comment parsing',async()=>{
+ for(const [platform,base] of [['facebook',page],['instagram',instagram]]){
+  const payload=JSON.parse(JSON.stringify(base));
+  delete payload.entry[0].changes;
+  payload.entry[0].messaging=[{sender:{id:'900'},message:{text:'synthetic private inquiry'}}];
+  const r=normalizeInbox(row(platform,payload),allowed);
+  assert.equal(r.reason,'private_message_requires_manual_review');
+  assert.deepEqual(r.events,[]);
+  const x=processorScenario({platform,payload});
+  assert.equal((await x.processor.process()).held,1);
+  assert.equal(x.resolved(),0);
+  assert.equal(x.calls.some(c=>c.sql.includes('UPDATE xjw_social.webhook_inbox')),false);
+ }
+});
