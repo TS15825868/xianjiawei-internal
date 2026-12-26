@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE=path.dirname(fileURLToPath(import.meta.url));
@@ -7,16 +8,51 @@ const ROOT=path.resolve(HERE,'..');
 const SNAPSHOT_PATH=path.join(ROOT,'src/product-master-snapshot.js');
 const CLIENT_PATH=path.join(ROOT,'assets/js/current-public-product-master.js');
 const EVIDENCE_IDS_PATH=path.join(ROOT,'src/current-public-product-ids.cjs');
-const MASTER_URL=process.env.PRODUCT_MASTER_URL||'https://raw.githubusercontent.com/TS15825868/xianjiawei/main/public-product-master.json';
+const OFFICIAL_RAW_URL='https://raw.githubusercontent.com/TS15825868/xianjiawei/main/public-product-master.json';
+const OFFICIAL_REST_URL='https://api.github.com/repos/TS15825868/xianjiawei/contents/public-product-master.json?ref=main';
+const MASTER_URL=process.env.PRODUCT_MASTER_URL||OFFICIAL_RAW_URL;
+const USER_AGENT='xianjiawei-internal-current-public-authority';
+const MAX_MASTER_BYTES=1_000_000;
 const EXPECTED_IDS=['guilu-gao','guilu-drink-30','guilu-drink-180','luerong-fen'];
 
-async function fetchMaster(){
+function decodeOfficialContents(entry){
+  if(entry?.type!=='file'||entry.path!=='public-product-master.json'||entry.name!=='public-product-master.json'||
+     entry.encoding!=='base64'||typeof entry.content!=='string'||!Number.isSafeInteger(entry.size)||
+     entry.size<=0||entry.size>MAX_MASTER_BYTES||!(/^[0-9a-f]{40}$/.test(entry.sha||''))||
+     entry.content.length>Math.ceil(MAX_MASTER_BYTES/3)*4+MAX_MASTER_BYTES/30)
+    throw new Error('官方 REST 產品母資料格式錯誤');
+  const encoded=entry.content.replace(/[\r\n]/g,'');
+  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)||encoded.length%4!==0)throw new Error('官方 REST 產品母資料 Base64 錯誤');
+  const bytes=Buffer.from(encoded,'base64');
+  if(bytes.toString('base64')!==encoded||bytes.length!==entry.size)throw new Error('官方 REST 產品母資料內容長度錯誤');
+  const hash=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+  if(hash!==entry.sha)throw new Error('官方 REST 產品母資料 Git blob SHA 不符');
+  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+}
+function transientStatus(status){return status===408||status===429||status>=500&&status<=599;}
+export async function fetchMaster({fetchImpl=fetch,masterUrl=MASTER_URL,masterFile=process.env.PRODUCT_MASTER_FILE}={}){
   let master;
-  if(process.env.PRODUCT_MASTER_FILE)master=JSON.parse(fs.readFileSync(process.env.PRODUCT_MASTER_FILE,'utf8'));
+  if(masterFile)master=JSON.parse(fs.readFileSync(masterFile,'utf8'));
   else{
-    const response=await fetch(MASTER_URL,{headers:{'user-agent':'xianjiawei-internal-current-public-authority'}});
-    if(!response.ok)throw new Error(`無法下載目前公開產品母資料：HTTP ${response.status}`);
-    master=await response.json();
+    const options={headers:{'user-agent':USER_AGENT},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)};
+    let response,transportFailure=false;
+    try{response=await fetchImpl(masterUrl,options);}
+    catch(error){
+      // The official raw host can be temporarily unavailable. Only its exact
+      // canonical URL may use a second authoritative source, never a mirror.
+      if(masterUrl!==OFFICIAL_RAW_URL)throw error;
+      transportFailure=true;
+    }
+    if(response?.ok)master=await response.json();
+    else if(masterUrl===OFFICIAL_RAW_URL&&(transportFailure||transientStatus(response?.status))){
+      // One bounded official GitHub Contents request at the same repo/path/main.
+      // No local snapshot is ever substituted for an unavailable live source.
+      const backup=await fetchImpl(OFFICIAL_REST_URL,{headers:{'user-agent':USER_AGENT,accept:'application/vnd.github+json'},
+        redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
+      if(!backup.ok)throw new Error(`無法下載目前公開產品母資料：raw ${transportFailure?'network':response.status}，官方 REST HTTP ${backup.status}`);
+      master=decodeOfficialContents(await backup.json());
+      console.log('官方產品母資料：raw 暫時不可用，已讀取相同 main 路徑的 GitHub REST 內容');
+    }else throw new Error(`無法下載目前公開產品母資料：HTTP ${response?.status??'unknown'}`);
   }
   if(master?.authority!=='user-confirmed-current')throw new Error('目前公開產品母資料 authority 錯誤');
   if(!Array.isArray(master?.products)||!master.products.length||master.productCount!==master.products.length)throw new Error('官網公開產品數與母資料不一致');
@@ -112,7 +148,7 @@ async function main(){
   console.log(`PASS ERP public product authority ${master.version}`);
 }
 
-main().catch(error=>{
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main().catch(error=>{
   console.error(error.message||error);
   process.exit(1);
 });
