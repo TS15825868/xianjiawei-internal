@@ -153,7 +153,23 @@ async function observeResource(url, headers = {}, timeoutMs = TIMEOUT_MS) {
   const recentReplyUnconfirmed=hasDisposition
     ? disposition==='failed'&&dispositionRecent
     : recentCustomerEvent&&body.lastCustomerResponseAccepted===false;
-  const replyFailureUnresolved=hasDisposition?disposition==='failed'&&dispositionRecent:legacyReplyFailureUnresolved;
+  // Latest event disposition and latest actual SDK send outcome are independent.
+  // A silent event cannot clear an earlier SDK failure. Conversely an old
+  // failure timestamp must never be made fresh by a new silent webhook.
+  const failureAt=Date.parse(String(body.lastCustomerReplyFailureAt||''));
+  const successAt=Date.parse(String(body.lastCustomerReplySuccessAt||''));
+  const validFailure=Number.isFinite(failureAt)&&failureAt<=now+60000;
+  const validSuccess=Number.isFinite(successAt)&&successAt<=now+60000;
+  const sdkHistoryValid=typeof body.lastCustomerReplyFailureUnresolved==='boolean'
+    && (body.lastCustomerReplyFailureAt===''||validFailure)
+    && (body.lastCustomerReplySuccessAt===''||validSuccess)
+    && (body.lastCustomerReplyFailureUnresolved
+      ? validFailure&&(!validSuccess||failureAt>=successAt)
+      : !validFailure||(validSuccess&&successAt>=failureAt));
+  const replyFailureUnresolved=sdkHistoryValid
+    ? body.lastCustomerReplyFailureUnresolved&&recentTimestamp(failureAt)
+    : legacyReplyFailureUnresolved;
+  const replyFailureEvidence=sdkHistoryValid?'explicit_sdk_history':'legacy_unverified';
   const replyDispositionState=!hasDisposition?'legacy_unverified':
     !recognized?'invalid':disposition==='no_evidence'?'no_evidence':
     !dispositionRecent?'stale_or_invalid':
@@ -164,10 +180,12 @@ async function observeResource(url, headers = {}, timeoutMs = TIMEOUT_MS) {
     errors.push('LINE 最近客戶事件至回覆 API 接受超過 8 秒，包含可能的 Render 冷啟動。');
   if(recentReplyUnconfirmed)
     errors.push('LINE 最近一次客戶事件沒有回覆 API 成功確認，請優先檢查官方聊天室。');
-  // The lastWebhookAt field also includes unsupported LINE events that do not
-  // need a reply. Treat this as an actionable warning, not proof of outage.
+  // This operational health warning is not the latest silent event's failure
+  // and a later ACK is not proof the earlier individual customer was served.
   if(replyFailureUnresolved)
-    warnings.push('LINE 最近事件有回覆失敗紀錄，請比對官方聊天室與實際回覆；未取得真實 E2E 成功證據。');
+    warnings.push(sdkHistoryValid
+      ? 'LINE 近期 SDK 回覆失敗紀錄尚無較新 API 接受證據；請比對官方聊天室，不能確認個別顧客收訊。'
+      : 'LINE 舊版回覆失敗紀錄仍存在，但無實際失敗時間；請比對官方聊天室，不得視為最新靜默事件失敗。');
 
   const m = master.body || {};
   // Only the current user-approved public master determines which products
@@ -253,7 +271,7 @@ async function observeResource(url, headers = {}, timeoutMs = TIMEOUT_MS) {
       status:line.status,bodyOk:line.body?.ok,
       transportFailure:line.transportFailure===true,
       healthLatencyMs:Number.isFinite(lineHealthLatencyMs)?lineHealthLatencyMs:null,
-      slowHealth:lineHealthSlow,replyFailureUnresolved,
+      slowHealth:lineHealthSlow,replyFailureUnresolved,replyFailureEvidence,
       recentCustomerReplyAckMs:customerAckTimingAvailable?recordedAckMs:null,
       slowRecentCustomerReply:slowRecentCustomerReply===true,
       recentReplyUnconfirmed:recentReplyUnconfirmed===true,
