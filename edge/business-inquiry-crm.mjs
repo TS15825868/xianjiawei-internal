@@ -47,7 +47,11 @@ async function signedRequest(input, endpoint, secret, now, transport) {
       const next = contentRedirect(response.headers.get('location'));
       if (!next) return {error:'unsafe_redirect'};
       // Google ContentService redirects to an output URL. Never forward the signed POST body.
-      response = await transport(next,{method:'GET',redirect:'error',signal:AbortSignal.timeout(10000)});
+      // The deployed Worker uses a compatibility date before 2026-12-22: `error`
+      // would reject before sending the GET. Use manual and reject every extra
+      // redirect without examining Location, forwarding credentials, or retrying it.
+      response = await transport(next,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(10000)});
+      if (response.status >= 300 && response.status < 400) return {error:'unsafe_redirect'};
     }
     if (!response.ok) return {error:'http_failure'};
     return {ack:await response.json()};
