@@ -65,7 +65,8 @@ test('LINE handoff page reaches older events and serializes operator actions wit
   };return e;
  }
  const document={getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id)},createElement(tag){const e=el();e.tag=tag;return e}};
- const rows=Array.from({length:21},(_,i)=>({eventId:'synthetic_event_'+i,eventType:'message',assigned:false}));
+ const olderId='synthetic_event_20_'+('x'.repeat(90))+'_old00020';
+ const rows=Array.from({length:21},(_,i)=>({eventId:i===20?olderId:'synthetic_event_'+i,eventType:'message',assigned:false}));
  const calls=[];let resumePost,postMode='confirmed';
  async function fetch(url,init){
   calls.push([url,init]);const u=new URL(url,'https://isolated.example');
@@ -76,10 +77,10 @@ test('LINE handoff page reaches older events and serializes operator actions wit
  runInNewContext(script,{document,fetch,confirm:()=>true,URL,Set,Array,Number,Error});
  const load=document.getElementById('load-line-handoffs'),next=document.getElementById('next-line-handoffs'),prev=document.getElementById('prev-line-handoffs'),list=document.getElementById('line-handoff-list'),status=document.getElementById('line-handoff-status');
  await load.handlers.click();assert.equal(list.children.length,20);assert.equal(next.disabled,false);assert.equal(prev.disabled,true);
- await next.handlers.click();assert.equal(list.children.length,1);assert.match(list.children[0].children[0].textContent,/synthetic_event_20/);assert.equal(next.disabled,true);assert.equal(prev.disabled,false);
+ await next.handlers.click();assert.equal(list.children.length,1);assert.match(list.children[0].children[0].textContent,/synthetic_ev…old00020/);assert.ok(!list.children[0].children[0].textContent.includes(olderId));assert.equal(next.disabled,true);assert.equal(prev.disabled,false);
  const act=list.querySelectorAll('button')[0],pending=act.handlers.click();
  assert.equal(load.disabled,true);assert.equal(prev.disabled,true);assert.equal(act.disabled,true);
- await act.handlers.click();await load.handlers.click();assert.equal(calls.filter(c=>c[1].method==='POST').length,1);
+ await act.handlers.click();await load.handlers.click();assert.equal(calls.filter(c=>c[1].method==='POST').length,1);assert.ok(calls.at(-1)[0].includes(olderId));
  resumePost();await pending;assert.match(status.textContent,/已更新內部接手狀態/);assert.match(calls.at(-1)[0],/offset=0$/);
  postMode='invalid';const second=list.querySelectorAll('button')[0].handlers.click();resumePost();await second;
  assert.match(status.textContent,/未確認/);assert.equal(list.children.length,0);assert.equal(load.disabled,false);assert.equal(next.disabled,true);
