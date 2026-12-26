@@ -129,21 +129,37 @@ async function observeResource(url, headers = {}, timeoutMs = TIMEOUT_MS) {
   // error text. Read it only to classify, never echo its content to logs.
   const errorFlag=line.body?.lastReplyErrorPresent===true||
     (line.body?.lastReplyErrorPresent!==false&&Boolean(String(line.body?.lastReplyError||'').trim()));
-  const replyFailureUnresolved=recentWebhook&&errorFlag
+  const legacyReplyFailureUnresolved=recentWebhook&&errorFlag
     &&(!Number.isFinite(lastReplySuccessAt)||lastReplySuccessAt<lastWebhookAt);
-  const lastCustomerEventProcessedAt=Date.parse(String(line.body?.lastCustomerEventProcessedAt||''));
-  const recentCustomerEvent=Number.isFinite(lastCustomerEventProcessedAt)
-    &&lastCustomerEventProcessedAt<=now+60000
-    &&now-lastCustomerEventProcessedAt<=RECENT_WEBHOOK_MS;
-  // The new runtime measures LINE event timestamp to API ACK, including
-  // cold starts, but this is not a full user-phone delivery confirmation.
-  const recordedAckMs=line.body?.lastEventToLineAckApproxMs;
-  const customerAckTimingAvailable=typeof recordedAckMs==='number'
+  // Prefer explicit disposition from new LINE builds. Legacy telemetry is
+  // still readable during rollout but cannot establish actual SDK acceptance:
+  // old builds marked successful silent routes as responseAccepted.
+  const body=line.body || {};
+  const hasDisposition=Object.prototype.hasOwnProperty.call(body,'lastCustomerReplyDisposition');
+  const disposition=body.lastCustomerReplyDisposition;
+  const recognized=['acknowledged','silent','failed','no_evidence'].includes(disposition);
+  const recentTimestamp=at=>Number.isFinite(at)&&at<=now+60000&&now-at<=RECENT_WEBHOOK_MS;
+  const dispositionAt=Date.parse(String(body.lastCustomerReplyDispositionAt||''));
+  const acknowledgedAt=Date.parse(String(body.lastCustomerReplyAcknowledgedAt||''));
+  const dispositionRecent=hasDisposition&&recognized&&disposition!=='no_evidence'&&recentTimestamp(dispositionAt);
+  const explicitAck=hasDisposition&&disposition==='acknowledged'&&dispositionRecent
+    &&recentTimestamp(acknowledgedAt)&&acknowledgedAt<=dispositionAt;
+  const recordedAckMs=body.lastCustomerReplyAckApproxMs;
+  const customerAckTimingAvailable=explicitAck&&typeof recordedAckMs==='number'
     &&Number.isFinite(recordedAckMs)&&recordedAckMs>=0;
-  const slowRecentCustomerReply=recentCustomerEvent&&customerAckTimingAvailable
-    &&recordedAckMs>LINE_SLOW_MS;
-  const recentReplyUnconfirmed=recentCustomerEvent
-    &&line.body?.lastCustomerResponseAccepted===false;
+  const slowRecentCustomerReply=customerAckTimingAvailable&&recordedAckMs>LINE_SLOW_MS;
+  const lastCustomerEventProcessedAt=Date.parse(String(body.lastCustomerEventProcessedAt||''));
+  const recentCustomerEvent=recentTimestamp(lastCustomerEventProcessedAt);
+  const recentReplyUnconfirmed=hasDisposition
+    ? disposition==='failed'&&dispositionRecent
+    : recentCustomerEvent&&body.lastCustomerResponseAccepted===false;
+  const replyFailureUnresolved=hasDisposition?disposition==='failed'&&dispositionRecent:legacyReplyFailureUnresolved;
+  const replyDispositionState=!hasDisposition?'legacy_unverified':
+    !recognized?'invalid':disposition==='no_evidence'?'no_evidence':
+    !dispositionRecent?'stale_or_invalid':
+    disposition==='acknowledged'&&!explicitAck?'invalid_ack':disposition;
+  if(hasDisposition&&['invalid','invalid_ack'].includes(replyDispositionState))
+    warnings.push('LINE 回覆狀態格式或接受時間無法驗證，不計入成功回覆。');
   if(slowRecentCustomerReply)
     errors.push('LINE 最近客戶事件至回覆 API 接受超過 8 秒，包含可能的 Render 冷啟動。');
   if(recentReplyUnconfirmed)
@@ -244,8 +260,9 @@ async function observeResource(url, headers = {}, timeoutMs = TIMEOUT_MS) {
       // Absence of a webhook/reply sample since restart means "unverified",
       // NOT a successful customer conversation or zero-millisecond latency.
       webhookObservedSinceRestart:Number.isFinite(lastWebhookAt),
-      recentReplyAckObserved:recentCustomerEvent && customerAckTimingAvailable
-        && line.body?.lastCustomerResponseAccepted===true,
+      recentReplyAckObserved:explicitAck,
+      replyDispositionState,
+      replyDispositionRecent:dispositionRecent,
       customerReplyE2EVerified:false,
       deployedCommit:validCommit(deployedLineCommit)?deployedLineCommit.slice(0,7):null,
       latestMainCommit:validCommit(expectedLineCommit)?expectedLineCommit.slice(0,7):null,
