@@ -75,6 +75,41 @@ test('only Google ContentService redirect is accepted; wrong receipt never marks
   const wrong=await DB.prepare('SELECT state,last_error FROM business_inquiry_crm_delivery WHERE inquiry_id=?').bind(other.id).first();
   assert.equal(wrong.state,'retry');assert.equal(wrong.last_error,'invalid_ack');
 });
+test('legacy Worker follows exactly one approved ContentService hop without signed body or credentials',async t=>{
+  for(const redirectStatus of [302,303]){
+    const {env,sqlite}=fixture(t),receiver=gas();receiver.props.XJW_B2B_CRM_ENABLED='false';
+    let calls=0,ack;
+    const transport=async(url,init)=>{
+      calls++;
+      // Legacy compatibility flags reject error before network.
+      if(init.redirect==='error')throw new TypeError('unsupported redirect mode');
+      assert.equal(init.redirect,'manual');
+      if(calls===1){
+        assert.equal(url,endpoint);assert.equal(init.method,'POST');
+        ack=receiver.post(init.body);
+        return new Response('',{status:redirectStatus,headers:{location:'https://script.googleusercontent.com/macros/echo?user_content_key=isolated'}});
+      }
+      assert.equal(calls,2);assert.equal(url,'https://script.googleusercontent.com/macros/echo?user_content_key=isolated');
+      assert.equal(init.method,'GET');assert.equal(init.body,undefined);assert.equal(init.headers,undefined);
+      return Response.json(ack);
+    };
+    assert.deepEqual(await probeBusinessInquiryCrm(env,{transport}),{verified:true,receiverEnabled:false});
+    assert.equal(calls,2);assert.equal(receiver.rows.length,1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM business_inquiry_crm_delivery').get().n,0);
+  }
+});
+test('second CRM redirect fails closed, does not follow Location or accept plausible ACK',async t=>{
+  const {DB,data,env,row}=fixture(t);await storeBusinessInquiry(DB,data);
+  let calls=0;
+  const transport=async(url,init)=>{
+    calls++;assert.equal(init.redirect,'manual');
+    if(calls===1)return new Response('',{status:302,headers:{location:'https://script.googleusercontent.com/macros/echo?user_content_key=isolated'}});
+    assert.equal(calls,2);assert.equal(init.method,'GET');assert.equal(init.body,undefined);assert.equal(init.headers,undefined);
+    return new Response(JSON.stringify({ok:true,id:data.id,version:scope,targetProof,duplicate:false}),{status:302,headers:{location:'https://untrusted.invalid/collect','content-type':'application/json'}});
+  };
+  await deliverBusinessInquiryCrm(env,{transport});
+  assert.equal(calls,2);assert.equal(row().state,'held');assert.equal(row().last_error,'unsafe_redirect');
+});
 test('receiver holds a conflicting event ID and never writes a second row',async t=>{
   const {DB,data,env}=fixture(t);await storeBusinessInquiry(DB,data);const receiver=gas();
   const transport=async(_url,init)=>Response.json(receiver.post(init.body));
