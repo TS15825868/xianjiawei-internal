@@ -109,6 +109,13 @@ test('private media reference sidecar has limited shape, no fetching, and preser
  const read=await f.request();assert.deepEqual(read.entries,rows);assert.deepEqual(read.mediaReferences,{a:media});
  const edit=await f.request('POST',{action:'edit',entry:{...rows[0],title:'A changed'}});assert.equal(edit.status,200);
  assert.deepEqual((await f.request()).mediaReferences,{a:media});
+ const stale=await f.request('POST',{action:'edit',entry:{...rows[0],visual:'stale-change'}});assert.equal(stale.status,409);
+ assert.deepEqual((await f.request()).mediaReferences,{a:media});
+ const visualEdit=await f.request('POST',{action:'edit',entry:{...edit.entry,visual:'changed-visual'}});assert.equal(visualEdit.status,200);
+ assert.deepEqual((await f.request()).mediaReferences,{});
+ const f3=fixture();assert.equal((await f3.request('POST',{...importBody(rows),mediaReferences:{a:media}})).status,201);
+ const sourceEdit=await f3.request('POST',{action:'edit',entry:{...rows[0],assetLink:'https://example.invalid/new'}});assert.equal(sourceEdit.status,200);
+ assert.deepEqual((await f3.request()).mediaReferences,{});
  for(const bad of [{c:media},{a:{...media,path:'https://example.invalid/data'}},{a:{...media,path:'/api/customer-data'}},{a:{...media,sha256:'fake'}},{a:{...media,bytes:99_999_999}},{a:{...media,customer:'no'}}]){
   const f2=fixture();assert.equal((await f2.request('POST',{...importBody(rows),mediaReferences:bad})).status,400);assert.equal(f2.stats.batches,0);
  }

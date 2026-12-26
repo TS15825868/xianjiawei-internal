@@ -157,7 +157,11 @@ export async function foodPlannerApi(request,env,{authenticate}={}){
   if(e.revision>=maxRevision)return out('revision_limit',409);
   const next={...e,revision:e.revision+1,updated_at:new Date().toISOString()};
   try{
-   const r=await db.prepare('UPDATE xjw_food_planner_entries SET title_key=?,revision=?,data=? WHERE id=? AND revision=?').bind(normalizePlannerTitle(next.title),next.revision,JSON.stringify(next),e.id,e.revision).run();
+   // A sidecar certifies only the original visual/source association. CAS and
+   // the association comparison execute in the same statement; a stale edit
+   // cannot detach a newer record or retain an unrelated original.
+   const r=await db.prepare("UPDATE xjw_food_planner_entries SET media_reference=CASE WHEN json_extract(data,'$.visual')=? AND json_extract(data,'$.assetLink')=? THEN media_reference ELSE NULL END,title_key=?,revision=?,data=? WHERE id=? AND revision=?")
+    .bind(next.visual,next.assetLink,normalizePlannerTitle(next.title),next.revision,JSON.stringify(next),e.id,e.revision).run();
    if(Number(r?.meta?.changes)!==1)return out('revision_conflict_no_changes',409);
    return out('updated',200,{entry:next});
   }catch(error){return dbFailure(error);}

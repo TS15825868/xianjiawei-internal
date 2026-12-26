@@ -34,7 +34,7 @@
 </div><div class="toolbar"><button id="clear" type="button">清除篩選</button><span id="count" class="meta"></span></div>
 </section>
 <section aria-label="企劃資料"><div class="summary"><h2>企劃清單</h2><p class="hint" id="pages"></p></div><div id="entries" class="grid"></div></section>
-<section class="panel"><h2>素材和正式發布的界線</h2><p>圖片／影片檔保留在原有私人備份及已授權素材庫；此處保留素材代號與來源連結，不複製大型檔案到 D1，也不自動開啟外部網站。</p><p>正式排程、平台回執及貼文守門仍由既有貼文中心管理。匯入不覆蓋現有資料；同 ID 或正規化標題衝突時整批退出。歷史封存或暫緩狀態會完整保留。</p></section>
+<section class="panel"><h2>素材和正式發布的界線</h2><p>圖片／影片檔保留在原有私人備份及已授權素材庫；更改素材代號或來源時，解除過時 ERP 原圖連結，原始備份不刪除；此處保留素材代號與來源連結，不複製大型檔案到 D1，也不自動開啟外部網站。</p><p>正式排程、平台回執及貼文守門仍由既有貼文中心管理。匯入不覆蓋現有資料；同 ID 或正規化標題衝突時整批退出。歷史封存或暫緩狀態會完整保留。</p></section>
 <dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-inner"><h2 id="dialogTitle"></h2><div id="dialogBody"></div><div id="dialogActions" class="dialog-actions"></div><p id="dialogNotice" role="status" aria-live="polite" class="meta"></p></div></dialog>
 </main>
 <script>
@@ -133,7 +133,7 @@ function edit(r){
   try{
    const j=await api('/api/food-planner',{action:r?'edit':'create',entry});
    if(!j.entry)throw new Error('未取得結果；請先重新讀取。');
-   records=records.filter(x=>x.id!==j.entry.id).concat(j.entry);close();note('已儲存企劃資料；沒有發布或排程。');
+   records=records.filter(x=>x.id!==j.entry.id).concat(j.entry);const cleared=Boolean(r&&mediaFor(r)&&(r.visual!==j.entry.visual||r.assetLink!==j.entry.assetLink));if(cleared)delete mediaReferences[j.entry.id];close();note(cleared?'已儲存企劃；素材代號或來源已變更，原 ERP 圖連結已解除。本次無發布或排程，原始備份保留。':'已儲存企劃資料；沒有發布或排程。');
   }catch(e){msg(e.message);save.disabled=false;}
   finally{busy=false;changed();}
  },'primary');
