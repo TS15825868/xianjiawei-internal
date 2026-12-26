@@ -57,3 +57,12 @@ test('quota exhaustion prevents retries until future reset and does not schedule
  assert.ok(h.timers.some(t=>t.delay>120000));assert.ok(h.elements.opsRefresh.disabled);
  h.advance(600000);await h.click();assert.equal(h.calls.length,1);for(const id of ids)assert.equal(h.output(id),'未確認');
 });
+test('risk view is a dated, static source guide, not fabricated quota telemetry',()=>{
+ const block=html.match(/<details class="ops-help risk-panel" id="free-plan-risks">([\s\S]*?)<\/details>/)?.[1];assert.ok(block);
+ for(const link of ['developers.cloudflare.com/workers/platform/limits/','developers.cloudflare.com/d1/platform/pricing/','learn.chatgpt.com/docs/sites/usage-and-cost','render.com/docs/free','supabase.com/pricing','metricool.com/pricing/','docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits','docs.n8n.io/deploy/host-n8n.md','/historical-archive.html'])assert.ok(block.includes(link),link);
+ for(const label of ['不是帳戶即時使用量','無永久免費','2027/1/1','1/31','2/1','125 credits','不自行停用或升級','750 免費執行小時','100,000 次／日','5,000,000 列／日','每月最多 20 篇'])assert.ok(block.includes(label),label);
+ assert.match(block,/<time datetime="2026-12-26T16:42:29\+08:00">/);
+ assert.doesNotMatch(block,/<script|<form|<iframe|<img|<link|\bonclick=|\bfetch\(|localStorage/);
+ assert.match(html,/\.risk-link\{[^}]*min-height:48px/);
+ assert.match(html,/@media\(max-width:680px\)\{\.risk-grid\{grid-template-columns:1fr/);
+});
