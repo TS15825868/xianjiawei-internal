@@ -84,3 +84,46 @@ test('backend allows unrelated edits to pre-existing product records with short 
   assert.equal(powder.usagePrimary,undefined);
   assert.ok(powder.usage.some(line=>line.includes('依個人習慣及包裝標示')));
 });
+
+import {createHash} from 'node:crypto';
+import {fetchMaster} from './sync-product-master.mjs';
+const officialRaw='https://raw.githubusercontent.com/TS15825868/xianjiawei/main/public-product-master.json';
+const officialContents='https://api.github.com/repos/TS15825868/xianjiawei/contents/public-product-master.json?ref=main';
+const sampleMaster={authority:'user-confirmed-current',version:'isolated-test',productCount:4,products:['guilu-gao','guilu-drink-30','guilu-drink-180','luerong-fen'].map(id=>({id,usage:['可依個人需求調整']}))};
+function contentsEnvelope(master=sampleMaster){
+ const bytes=Buffer.from(JSON.stringify(master));
+ return {type:'file',path:'public-product-master.json',name:'public-product-master.json',encoding:'base64',content:bytes.toString('base64').match(/.{1,60}/g).join('\n')+'\n',size:bytes.length,sha:createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')};
+}
+function fakeMasterFetch(...steps){
+ const calls=[];
+ const fetchImpl=async(url,opts)=>{calls.push(url);assert.equal(opts.redirect,'error');assert.equal(opts.cache,'no-store');assert.ok(opts.signal);const step=steps.shift();if(step instanceof Error)throw step;if(!step)throw Error('unexpected extra fetch');return step;};
+ return {calls,fetchImpl};
+}
+function readFake(fake,masterUrl=officialRaw){return fetchMaster({fetchImpl:fake.fetchImpl,masterUrl,masterFile:null});}
+test('raw official 503 reads exact GitHub REST main file, and valid raw needs no second request',async()=>{
+ const fake=fakeMasterFetch(new Response('',{status:503}),Response.json(contentsEnvelope()));
+ assert.deepEqual(await readFake(fake),sampleMaster);assert.deepEqual(fake.calls,[officialRaw,officialContents]);
+ const raw=fakeMasterFetch(Response.json(sampleMaster));assert.deepEqual(await readFake(raw),sampleMaster);assert.deepEqual(raw.calls,[officialRaw]);
+ const transient=fakeMasterFetch(new TypeError('network outage'),Response.json(contentsEnvelope()));
+ assert.deepEqual(await readFake(transient),sampleMaster);assert.deepEqual(transient.calls,[officialRaw,officialContents]);
+});
+test('official raw and REST failures stop; no fallback for nontransient 404 or custom authority source',async()=>{
+ const unavailable=fakeMasterFetch(new Response('',{status:503}),new Response('',{status:503}));
+ await assert.rejects(readFake(unavailable),/raw 503，官方 REST HTTP 503/);assert.deepEqual(unavailable.calls,[officialRaw,officialContents]);
+ const missing=fakeMasterFetch(new Response('',{status:404}));await assert.rejects(readFake(missing),/HTTP 404/);assert.deepEqual(missing.calls,[officialRaw]);
+ const custom='https://example.invalid/master.json';
+ const wrong=fakeMasterFetch(new Response('',{status:503}));await assert.rejects(readFake(wrong,custom),/HTTP 503/);assert.deepEqual(wrong.calls,[custom]);
+});
+test('REST fallback fails closed on malformed envelope, base64, byte size, SHA and product authority',async()=>{
+ const bad=[
+  {...contentsEnvelope(),path:'other.json'}, {...contentsEnvelope(),encoding:'none'}, {...contentsEnvelope(),content:'not+base64!'},
+  {...contentsEnvelope(),size:1}, {...contentsEnvelope(),sha:'0'.repeat(40)}, contentsEnvelope({...sampleMaster,authority:'stale'}),
+  contentsEnvelope({...sampleMaster,products:sampleMaster.products.slice(0,3)}),
+ ];
+ for(const envelope of bad){
+  const fake=fakeMasterFetch(new Response('',{status:503}),Response.json(envelope));
+  await assert.rejects(readFake(fake));assert.deepEqual(fake.calls,[officialRaw,officialContents]);
+ }
+ const malformedRaw=fakeMasterFetch(Response.json({...sampleMaster,authority:'stale'}));
+ await assert.rejects(readFake(malformedRaw),/authority/);assert.deepEqual(malformedRaw.calls,[officialRaw]);
+});
