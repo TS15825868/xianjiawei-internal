@@ -45,7 +45,9 @@ const forms=[
  ['title','標題','text'],['kind','主題類型',['食材圖鑑','料理搭配','短影音','節氣','節慶','品牌故事']],['ingredients','食材名稱／搭配','text'],['visual','視覺素材代號（參照私人原檔）','text'],['assetLink','素材原檔／來源 HTTPS 網址','url'],['season','季節／節日','text'],['flavor','甜／鹹','text'],['temperature','冰／熱','text'],['method','烹調方法','text'],['culture','飲食文化／日常介紹','area'],['pairing','家常使用方式與搭配','area'],['copy','社群貼文文案方向','area'],['script','短影音腳本','area'],['ai','小鹿 AI 製作指令','area'],['platforms','預計發布平台','text'],['date','參考／建議日期（不排程）','date'],['schedule','企劃狀態（只記錄）',['企劃建議','素材待補','既有正式排程（待回執）','已發布（已核實）','暫緩／封存']],['review','審核狀態（只記錄）',['待審閱','審閱中','證據待補','已審閱（僅企劃）','既有審核完成']],['priority','優先',['高','中','低']],['notes','備註與去重提醒','area']];
 const keys=forms.map(f=>f[0]);const tokenize=v=>String(v||'').split(/[、,，／]/).map(s=>s.trim()).filter(Boolean);
 let records=[],mediaReferences=Object.create(null),cursor=null,loaded=false,busy=false,locked=false;
-const friendly={storage_unavailable:'資料未就緒或讀取失敗；未進行變更。',access_required:'登入已失效，請重新驗證。',owner_required:'僅供擁有者使用。',maintenance_locked:'系統維護中，未進行變更。',conflict_no_changes:'ID 或標題已存在，整批未寫入。',revision_conflict_no_changes:'另一個裝置已修改此筆。請重新讀取，未覆蓋原有資料。',invalid_entry:'企劃欄位或格式不正確。',duplicate_in_import:'備份檔有重複 ID 或標題，未匯入。',invalid_import_size:'每批匯入須為 1 至 50 筆。',binary_not_allowed:'備份含內嵌圖片；請保留原檔並使用素材線索，未匯入。',body_too_large:'資料超過單次上限 256 KiB，請聯絡管理作業處理。',invalid_asset_reference:'素材來源必須是有效的 HTTPS 網址。',invalid_media_reference:'素材識別資料格式錯誤；未進行寫入。',invalid_field:'缺少欄位或欄位超過長度限制。',invalid_date:'日期格式不正確。',invalid_choice:'選項格式不正確。',import_readback_required:'匯入結果未明，請先重新讀取核對，勿重複提交。',storage_readback_required:'寫入結果未明，請先重新讀取核對。'};
+const visualHelp='素材代號可留空，或僅填 1–80 個英文字母、數字、底線與連字號（例如 libfile_123abc）；檔名與文字說明請填備註。';
+function validVisualCode(value){return value===''||/^[-a-zA-Z0-9_]{1,80}$/.test(value);}
+const friendly={invalid_visual_reference:visualHelp,storage_unavailable:'資料未就緒或讀取失敗；未進行變更。',access_required:'登入已失效，請重新驗證。',owner_required:'僅供擁有者使用。',maintenance_locked:'系統維護中，未進行變更。',conflict_no_changes:'ID 或標題已存在，整批未寫入。',revision_conflict_no_changes:'另一個裝置已修改此筆。請重新讀取，未覆蓋原有資料。',invalid_entry:'企劃欄位或格式不正確。',duplicate_in_import:'備份檔有重複 ID 或標題，未匯入。',invalid_import_size:'每批匯入須為 1 至 50 筆。',binary_not_allowed:'備份含內嵌圖片；請保留原檔並使用素材線索，未匯入。',body_too_large:'資料超過單次上限 256 KiB，請聯絡管理作業處理。',invalid_asset_reference:'素材來源必須是有效的 HTTPS 網址。',invalid_media_reference:'素材識別資料格式錯誤；未進行寫入。',invalid_field:'缺少欄位或欄位超過長度限制。',invalid_date:'日期格式不正確。',invalid_choice:'選項格式不正確。',import_readback_required:'匯入結果未明，請先重新讀取核對，勿重複提交。',storage_readback_required:'寫入結果未明，請先重新讀取核對。'};
 function note(s,bad=false){$('notice').textContent=s;$('notice').dataset.error=String(bad);}
 function msg(s){$('dialogNotice').textContent=s;}
 function button(t,handler,cls){const b=el('button',cls,t);b.type='button';b.addEventListener('click',handler);return b;}
@@ -123,11 +125,15 @@ function edit(r){
   else if(type==='area'){e=el('textarea');}else{e=el('input');e.type=type;}
   e.value=original[k]||'';e.id='edit-'+k;e.name=k;e.maxLength=k==='title'?180:k==='assetLink'?2048:k==='visual'?80:8000;
   if(k==='title')e.required=true;if(!r&&['schedule','review'].includes(k))e.disabled=true;
-  l.append(e);form.append(l);inp[k]=e;
+  l.append(e);
+  if(k==='visual'){const hint=el('small','hint',visualHelp);hint.id='edit-visual-hint';e.setAttribute('aria-describedby',hint.id);e.placeholder='例如 libfile_123abc';l.append(hint);}
+  form.append(l);inp[k]=e;
  }
  form.addEventListener('submit',event=>event.preventDefault());$('dialogBody').append(form);
  const save=button('儲存企劃（不發布）',async()=>{
-  if(busy||locked||!form.reportValidity())return;
+  if(busy||locked)return;
+  if(!validVisualCode(inp.visual.value)){msg(visualHelp);inp.visual.focus();return;}
+  if(!form.reportValidity())return;
   const entry={...original};for(const k of keys)entry[k]=inp[k].value;
   busy=true;save.disabled=true;control();msg('正在儲存…');
   try{
