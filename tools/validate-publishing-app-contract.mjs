@@ -8,6 +8,15 @@ const publishingOnly=fs.readFileSync('src/publishing-only-entry.js','utf8');
 const wrangler=fs.readFileSync('wrangler.jsonc','utf8');
 const requiredHtml=['貼文中心系統 App','唯一正式內容系統','data-refresh','data-diagnose','data-add-post','searchInput','statusFilter','clearFilters','listRoot','modalRoot','toastRoot','readinessSummary','publishing-performance.css','publishing-app-v2.js','publishing-review-gate.js','device-image-upload.js','post-regenerate-buttons.js','post-regenerate-policy-v1.js','manual-publish-tools.js','window.__XJW_BOOT_VERSION__=','XJWLoadOptionalScript'];
 for(const token of requiredHtml){if(!html.includes(token))throw new Error(`publishing.html缺少必要功能入口：${token}`)}
+const nativeHub=html.match(/<nav class="content-hub-link" aria-labelledby="contentHubTitle">([\s\S]*?)<\/nav>/)?.[1]||'';
+const cards=nativeHub.match(/<div class="content-hub-cards">([\s\S]*?)<\/div>/)?.[1]||'';
+const destinations=[...cards.matchAll(/<a href="([^"]+)">/g)].map(m=>m[1]);
+if(JSON.stringify(destinations)!==JSON.stringify(['/food-planner.html','/erp.html#assets','/historical-archive.html']))throw new Error('貼文中心必須優先提供同一登入的三個原生工作台入口');
+if(!cards.includes('只供審閱')||!cards.includes('擁有者核對')||!html.includes('歷史歸檔僅供核對'))throw new Error('企劃與歸檔不可和正式發布混淆');
+const backup=nativeHub.match(/<details class="content-hub-backup">([\s\S]*?)<\/details>/)?.[1]||'';
+if(!backup.includes('https://xianjiawei-content-hub.thrivingsky1.chatgpt.site/')||!backup.includes('移轉期間保留')||cards.includes('chatgpt.site'))throw new Error('舊 Sites 僅為明確展開的備份，不可移除或作預設入口');
+if(!/\.content-hub-cards a\{[^}]*min-height:64px/.test(html)||!/@media\(max-width:560px\)\{\.content-hub-cards\{grid-template-columns:1fr/.test(html))throw new Error('原生工作台入口必須保留大按鈕及手機單欄布局');
+if(!html.includes('.content-hub-link :is(a,summary):focus-visible'))throw new Error('原生工作台入口需有鍵盤焦點樣式');
 const filterWorkspace=html.match(/<section class="post-workspace" aria-labelledby="postWorkspaceTitle">([\s\S]*?)<\/section>/)?.[1]||'';
 if(!filterWorkspace.includes('<h2 id="postWorkspaceTitle"'))throw new Error('貼文中心的搜尋與篩選區必須保留可見標題');
 for(const [id,label] of [['searchInput','搜尋貼文'],['statusFilter','貼文狀態']]){
