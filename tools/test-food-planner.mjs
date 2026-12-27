@@ -132,3 +132,25 @@ test('native UI has no startup/polling request and no actual publication or exte
  assert.ok(route.includes('checkFoodPlannerOwner(request,env,verifyFastAccess)'));
  assert.ok(!schema.includes('social_posts'));
 });
+
+// Match the exact API allowlist and give actionable guidance before a write.
+test('visual code rejects file captions without a database write and allows private ID',async()=>{
+ const f=fixture();const e=mk();
+ const bad=await f.request('POST',{action:'create',entry:{...e,visual:'私人 Library：圖卡.png'}});
+ assert.equal(bad.status,400);assert.equal(bad.code,'invalid_visual_reference');assert.equal(f.stats.queries.length,0);
+ const good=await f.request('POST',{action:'create',entry:{...e,visual:'libfile_123abc'}});
+ assert.equal(good.status,201);assert.equal(good.entry.visual,'libfile_123abc');
+ const wrong=await f.request('POST',{action:'edit',entry:{...good.entry,visual:'中文說明'}});
+ assert.equal(wrong.code,'invalid_visual_reference');assert.equal((await f.request()).entries[0].revision,0);
+});
+test('planner visual field explains valid values and checks before sending',()=>{
+ const source=fs.readFileSync(new URL('../food-planner.html',import.meta.url),'utf8').split('<script>')[1].split('</script>')[0];
+ const fn=source.match(/function validVisualCode\(value\)\{[^\n]+\}/)?.[0];assert.ok(fn);
+ const valid=new Function(fn+'; return validVisualCode;')();
+ for(const value of ['', 'libfile_123abc', 'Visual-01', 'x'.repeat(80)])assert.equal(valid(value),true);
+ for(const value of ['文件名.png','id with spaces','a/b','x'.repeat(81),'libfile_abc\n'])assert.equal(valid(value),false);
+ assert.ok(source.includes('invalid_visual_reference:visualHelp'));
+ assert.ok(source.includes("e.setAttribute('aria-describedby',hint.id)"));
+ const verify=source.indexOf('if(!validVisualCode(inp.visual.value))');const submit=source.indexOf("const j=await api('/api/food-planner',{action:r?'edit':'create',entry})");
+ assert.ok(verify>=0&&submit>verify);
+});
