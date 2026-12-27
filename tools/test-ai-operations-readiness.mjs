@@ -299,7 +299,7 @@ test('social channel helper copies only curated safe replies and never calls a n
  const channel=nodes['reply-channel'],intent=nodes['reply-intent'],draft=nodes['reply-draft'],copy=nodes['reply-copy'];
  channel.value='facebookComment';intent.value='product';
  const cards=Array.from(html.matchAll(/<button type="button" data-reply-intent="([^"]+)"/g),m=>({dataset:{replyIntent:m[1]},handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;},setAttribute(name,value){this[name]=value;}}));
- assert.equal(cards.length,6);
+ assert.equal(cards.length,10);
  runInNewContext(body,{document:{getElementById:id=>nodes[id],querySelectorAll:selector=>{assert.equal(selector,'[data-reply-intent]');return cards;}},fetch(){calls++;throw Error('network forbidden');},navigator:{clipboard:{writeText:async value=>copied.push(value)}}});
  assert.match(draft.textContent,/官方 LINE 私訊/);
  await copy.handlers.click();

@@ -29,12 +29,13 @@ function setup(channel='facebookComment', deferred=false) {
  return {fields,buttons,writes,pending};
 }
 
-test('six common cards are unique, semantically buttons and retain the complete selector',()=>{
- assert.equal(cards.length,6);
- assert.equal(new Set(cards).size,6);
- assert.deepEqual(cards,['product','purchase','pasteUsage','blockUsage','potUsage','partner']);
- for(const id of [...cards,'refund','health','unknown'])assert.match(html,new RegExp('<option value="'+id+'">'));
+test('ten common and manual cards are unique, semantically buttons and retain the complete selector',()=>{
+ assert.equal(cards.length,10);
+ assert.equal(new Set(cards).size,10);
+ assert.deepEqual(cards,['product','purchase','orderDelivery','pasteUsage','blockUsage','potUsage','partner','refund','health','unknown']);
+ for(const id of cards)assert.match(html,new RegExp('<option value="'+id+'">'));
  assert.match(html,/role="group" aria-label="常用回覆情境"/);
+ assert.match(html,/role="group" aria-label="需人工確認情境"/);
 });
 
 test('quick cards and regular selector produce identical drafts for all five channels',()=>{
@@ -47,19 +48,19 @@ test('quick cards and regular selector produce identical drafts for all five cha
    assert.equal(via.fields['reply-intent'].value,id);
    assert.equal(via.fields['reply-draft'].textContent,direct.fields['reply-draft'].textContent);
    assert.equal(via.fields['reply-note'].textContent,direct.fields['reply-note'].textContent);
-   assert.equal(via.fields['reply-copy'].disabled,false);
+   assert.equal(via.fields['reply-copy'].disabled,['refund','health','unknown'].includes(id));
    assert.deepEqual(via.buttons.filter(b=>b.aria['aria-pressed']==='true').map(b=>b.dataset.replyIntent),[id]);
    assert.equal(via.writes.length,0,'selecting a card never copies or sends');
   }
  }
 });
 
-test('manual-only situations deselect cards and never copy',async ()=>{
+test('manual-only situations select the visible manual card and never copy',async ()=>{
  const {fields,buttons,writes}=setup();
  for (const id of ['refund','health','unknown']) {
   fields['reply-intent'].value=id;
   fields['reply-intent'].fire('change');
-  assert.ok(buttons.every(b=>b.aria['aria-pressed']==='false'));
+  assert.deepEqual(buttons.filter(b=>b.aria['aria-pressed']==='true').map(b=>b.dataset.replyIntent),[id]);
   assert.equal(fields['reply-copy'].disabled,true);
   await fields['reply-copy'].fire('click');
  }
@@ -69,10 +70,10 @@ test('manual-only situations deselect cards and never copy',async ()=>{
 test('changing channel updates preview while retaining correct card; copy still explicit',async ()=>{
  const {fields,buttons,writes}=setup();
  assert.equal(buttons[0].aria['aria-pressed'],'true');
- buttons[2].fire('click');
+ buttons.find(b=>b.dataset.replyIntent==='pasteUsage').fire('click');
  fields['reply-channel'].value='instagramDirect';
  fields['reply-channel'].fire('change');
- assert.equal(buttons[2].aria['aria-pressed'],'true');
+ assert.equal(buttons.find(b=>b.dataset.replyIntent==='pasteUsage').aria['aria-pressed'],'true');
  assert.match(fields['reply-draft'].textContent,/可用仙加味官方 LINE/);
  assert.equal(writes.length,0);
  await fields['reply-copy'].fire('click');
@@ -156,4 +157,25 @@ test('same selection copy retains its review warning, and away-back invalidates 
  fields['reply-intent'].value='product';fields['reply-intent'].fire('change');
  pending[1].resolve();await next;
  assert.equal(fields['reply-note'].textContent,warning);
+});
+
+test('order delivery reply distinguishes public and private, without promising a date or soliciting sensitive details',async()=>{
+ for(const channel of ['facebookComment','instagramComment','threadsReply','facebookDirect','instagramDirect']){
+  const {fields,buttons,writes}=setup(channel);
+  buttons.find(b=>b.dataset.replyIntent==='orderDelivery').fire('click');
+  const reply=fields['reply-draft'].textContent;
+  assert.match(reply,/協助確認|協助查詢/);
+  assert.doesNotMatch(reply,/已出貨|已付款|保證|NT\$|訂單編號|電話|地址|付款帳號/);
+  if(channel.endsWith('Direct')){
+    assert.match(reply,/直接在此私訊/);
+    assert.doesNotMatch(reply,/https:\/\//);
+  }else{
+    assert.match(reply,/官方 LINE 私訊/);
+    assert.match(reply,/請勿在公開留言提供個人資料/);
+  }
+  assert.equal(writes.length,0);
+  await fields['reply-copy'].fire('click');
+  assert.deepEqual(writes,[reply]);
+  assert.match(fields['reply-note'].textContent,/尚未發送/);
+ }
 });
