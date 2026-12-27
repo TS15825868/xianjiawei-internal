@@ -89,13 +89,20 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <div role="group" aria-label="常用回覆情境" class="reply-intent-cards">
 <button type="button" data-reply-intent="product" aria-pressed="false">商品與成分<small>規格、商品介紹</small></button>
 <button type="button" data-reply-intent="purchase" aria-pressed="false">詢價與訂購<small>依商品、數量確認</small></button>
+<button type="button" data-reply-intent="orderDelivery" aria-pressed="false">訂單與配送<small>進度、運費及付款確認</small></button>
 <button type="button" data-reply-intent="pasteUsage" aria-pressed="false">龜鹿膏搭配<small>雞湯、排骨湯</small></button>
 <button type="button" data-reply-intent="blockUsage" aria-pressed="false">二珍寶／四珍寶<small>搭配燉煮</small></button>
 <button type="button" data-reply-intent="potUsage" aria-pressed="false">一人份／家庭份<small>料理方式</small></button>
 <button type="button" data-reply-intent="partner" aria-pressed="false">商家合作<small>合作詢問</small></button>
 </div>
+<p class="caption"><strong>需人工確認的情境</strong>（選取後顯示處理提醒，不產生自動短稿）</p>
+<div role="group" aria-label="需人工確認情境" class="reply-intent-cards">
+<button type="button" data-reply-intent="refund" aria-pressed="false">退換貨與客訴<small>個資、例外或售後問題</small></button>
+<button type="button" data-reply-intent="health" aria-pressed="false">健康與用藥<small>不推測療效或個人適用性</small></button>
+<button type="button" data-reply-intent="unknown" aria-pressed="false">其他／不確定<small>先人工查核</small></button>
+</div>
 <div class="field"><label for="reply-intent">所有回覆情境（含需人工處理）</label><select id="reply-intent">
-<option value="product">查看商品與成分</option><option value="purchase">詢價或訂購</option><option value="partner">商家合作</option>
+<option value="product">查看商品與成分</option><option value="purchase">詢價或訂購</option><option value="orderDelivery">訂單與配送</option><option value="partner">商家合作</option>
 <option value="pasteUsage">龜鹿膏怎麼加進湯？</option><option value="blockUsage">二珍寶／四珍寶怎麼燉？</option>
 <option value="potUsage">一人小鍋／全家大鍋怎麼煮？</option>
 <option value="refund">退換貨、客訴或個資</option><option value="health">健康、用藥或效果</option><option value="unknown">其他／不確定</option>
@@ -334,6 +341,11 @@ function buildSocialReply(channel, intent) {
    return {text:'你好，商品成分與包裝規格可在仙加味官網查詢。' + routeText + '，告訴我們你想了解的商品名稱。', note:'複製前確認問題與商品，不加療效或未查證成分。'};
   case 'purchase':
    return {text:'你好，想詢價或訂購的話，' + routeText + '。告訴我們商品名稱和想要的數量，我們再為你確認。', note:'不公開售價，也不在這裡確認庫存、運費或訂單。'};
+  case 'orderDelivery':
+   return {text:isPublic
+     ? '你好，訂單與配送進度請用仙加味官方 LINE 私訊：' + route + '，我們會協助確認。請勿在公開留言提供個人資料。'
+     : '你好，請直接在此私訊告訴我們購買的商品，以及想確認的是配送進度、運費或付款方式，我們會協助查詢。',
+     note:'先核對同一筆訂單，不猜測庫存、出貨日期、運費或付款結果；不收完整個資，不承諾配送。'};
   case 'partner':
    return {text:'你好，謝謝你的合作詢問。' + routeText + '，我們會依合作需求安排後續聯繫。', note:'不替品牌承諾合作條件或報價。'};
   case 'pasteUsage':
