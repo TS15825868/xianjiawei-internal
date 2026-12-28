@@ -293,25 +293,26 @@ test('social channel helper copies only curated safe replies and never calls a n
  const body=html.match(/<script id="social-reply-shortcuts-script">([\s\S]*?)<\/script>/)?.[1];
  assert.ok(body);
  for(const i of ['pasteUsage','blockUsage','potUsage'])assert.ok(html.includes(`<option value="${i}">`));
- const ids=['reply-channel','reply-intent','reply-draft','reply-copy','reply-note'];
+ const ids=['reply-channel','reply-intent','reply-draft','reply-copy','reply-note','reply-keyword','reply-keyword-tip'];
  const nodes=Object.fromEntries(ids.map(id=>[id,{disabled:false,value:'',textContent:'',handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;}}]));
  const copied=[];let calls=0;
  const channel=nodes['reply-channel'],intent=nodes['reply-intent'],draft=nodes['reply-draft'],copy=nodes['reply-copy'];
  channel.value='facebookComment';intent.value='product';
  const cards=Array.from(html.matchAll(/<button type="button" data-reply-intent="([^"]+)"/g),m=>({dataset:{replyIntent:m[1]},handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;},setAttribute(name,value){this[name]=value;}}));
- assert.equal(cards.length,10);
+ assert.equal(cards.length,13);
  runInNewContext(body,{document:{getElementById:id=>nodes[id],querySelectorAll:selector=>{assert.equal(selector,'[data-reply-intent]');return cards;}},fetch(){calls++;throw Error('network forbidden');},navigator:{clipboard:{writeText:async value=>copied.push(value)}}});
  assert.match(draft.textContent,/官方 LINE 私訊/);
  await copy.handlers.click();
  assert.equal(copied.length,1);
  for(const c of ['facebookComment','facebookDirect','instagramComment','instagramDirect','threadsReply']){
   channel.value=c; channel.handlers.change();
-  for(const i of ['product','purchase','partner','pasteUsage','blockUsage','potUsage']){
+  for(const i of ['product','purchase','partner','pasteUsage','blockUsage','potUsage','trial','selection','storage']){
    intent.value=i; intent.handlers.change();
    assert.equal(copy.disabled,false);
    assert.match(draft.textContent,/https:\/\/lin\.ee\/sHZW7NkR/);
    assert.doesNotMatch(draft.textContent,/改善|治療|電話|訂單編號|地址|NT\$/);
-   if(c.endsWith('Direct'))assert.match(draft.textContent,/官方 LINE 聯絡/);
+   if(i==='trial')assert.match(draft.textContent,/官方 LINE.*申請試喝/);
+   else if(c.endsWith('Direct'))assert.match(draft.textContent,/官方 LINE 聯絡/);
    else assert.match(draft.textContent,/官方 LINE 私訊/);
    if(i==='pasteUsage'){
     assert.match(draft.textContent,/龜鹿膏可直接.*同鍋煮/);
