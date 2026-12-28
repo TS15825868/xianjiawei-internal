@@ -293,7 +293,7 @@ test('social channel helper copies only curated safe replies and never calls a n
  const body=html.match(/<script id="social-reply-shortcuts-script">([\s\S]*?)<\/script>/)?.[1];
  assert.ok(body);
  for(const i of ['pasteUsage','blockUsage','potUsage'])assert.ok(html.includes(`<option value="${i}">`));
- const ids=['reply-channel','reply-intent','reply-draft','reply-copy','reply-note','reply-keyword','reply-keyword-tip'];
+ const ids=['reply-channel','reply-intent','reply-draft','reply-copy','reply-note','reply-keyword','reply-keyword-tip','reply-keyword-clear'];
  const nodes=Object.fromEntries(ids.map(id=>[id,{disabled:false,value:'',textContent:'',handlers:{},addEventListener(ev,fn){this.handlers[ev]=fn;}}]));
  const copied=[];let calls=0;
  const channel=nodes['reply-channel'],intent=nodes['reply-intent'],draft=nodes['reply-draft'],copy=nodes['reply-copy'];
