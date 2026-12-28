@@ -10,16 +10,16 @@ const cards = Array.from(html.matchAll(/<button type="button" data-reply-intent=
 
 function element(value='', data={}) {
  const handlers = {};
- return {value,dataset:data,textContent:'',disabled:false,aria:{},
+ return {value,dataset:data,textContent:'',disabled:false,hidden:false,focused:false,aria:{},focus(){this.focused=true;},
   addEventListener:(type,handler)=>{handlers[type]=handler;},
   setAttribute(name,v){this.aria[name]=v;},
-  fire(type){return handlers[type]?.();}
+  fire(type,event){return handlers[type]?.(event);}
  };
 }
 function setup(channel='facebookComment', deferred=false) {
  const fields={
   'reply-channel':element(channel),'reply-intent':element('product'),
-  'reply-draft':element(),'reply-copy':element(),'reply-note':element(),'reply-keyword':element(),'reply-keyword-tip':element()
+  'reply-draft':element(),'reply-copy':element(),'reply-note':element(),'reply-keyword':element(),'reply-keyword-tip':element(),'reply-keyword-clear':element()
  };
  const buttons=cards.map(id=>element('',{replyIntent:id}));
  let writes=[], pending=[];
@@ -194,3 +194,22 @@ test('short keywords select useful cards; ambiguous and sensitive topics fail cl
  assert.match(fields['reply-draft'].textContent,/30cc 玻璃罐.*trial.html.*申請試喝/);
  await fields['reply-copy'].fire('click');assert.equal(writes.length,1);
 });
+
+ test('compound search filters existing cards, stays manual until choosing and restores all safely',async()=>{
+  const {fields,buttons,writes}=setup();
+  const search=fields['reply-keyword'],copy=fields['reply-copy'];
+  const visible=()=>buttons.filter(b=>!b.hidden).map(b=>b.dataset.replyIntent);
+  for(const [q,expected] of [['試喝運費',['orderDelivery','trial','unknown']],['龜鹿膏四珍寶煮湯',['pasteUsage','blockUsage','unknown']],['喝',['trial','storage','unknown']],['龜鹿膏價格怎麼煮',['purchase','pasteUsage','unknown']],['成分價格',['product','purchase','unknown']]]){
+   search.value=q;search.fire('input');
+   assert.deepEqual(visible(),expected);assert.equal(fields['reply-intent'].value,'unknown');assert.equal(copy.disabled,true);
+   await copy.fire('click');assert.equal(writes.length,0);assert.match(fields['reply-keyword-tip'].textContent,/找到 2 個可能情境/);
+  }
+  search.value='試喝運費';search.fire('input');buttons.find(b=>b.dataset.replyIntent==='trial').fire('click');
+  assert.equal(search.value,'');assert.equal(visible().length,13);assert.equal(copy.disabled,false);assert.equal(writes.length,0);
+  search.value='冷藏';search.fire('input');assert.equal(copy.disabled,false);fields['reply-keyword-clear'].fire('click');
+  assert.equal(search.value,'');assert.equal(visible().length,13);assert.equal(copy.disabled,true);assert.equal(search.focused,true);
+  search.value='價格及電話';search.fire('input');assert.deepEqual(visible(),['refund','unknown']);assert.equal(copy.disabled,true);
+  search.value='試喝用藥';search.fire('input');assert.deepEqual(visible(),['health','unknown']);assert.equal(copy.disabled,true);
+  search.value='沒有';search.fire('input');assert.deepEqual(visible(),['unknown']);assert.match(fields['reply-keyword-tip'].textContent,/沒有相符情境/);
+  search.fire('keydown',{key:'Escape',preventDefault(){}});assert.equal(visible().length,13);assert.equal(copy.disabled,true);assert.equal(writes.length,0);
+ });
