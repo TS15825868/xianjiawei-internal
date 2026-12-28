@@ -30,6 +30,9 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 .quick-grid a strong{font-size:16px}
 .quick-grid a span{font-size:13px;font-weight:500;color:var(--muted)}
 .quick-grid a:focus-visible,h2[tabindex="-1"]:focus-visible{outline:3px solid var(--navy);outline-offset:3px}
+#reply-keyword{box-sizing:border-box;width:100%;min-height:48px;padding:12px;border:1px solid #b2bbca;border-radius:12px;font:inherit;color:var(--navy);background:#fff}
+#reply-keyword:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+#reply-keyword-tip{margin-top:6px}
 .reply-intent-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:6px 0 18px}
 .reply-intent-cards button{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;min-height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--navy);font-size:15px;line-height:1.4}
 .reply-intent-cards button small{font-size:12px;font-weight:500;color:var(--muted);margin-top:4px}
@@ -86,6 +89,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <option value="instagramComment">Instagram 公開留言</option><option value="instagramDirect">Instagram 私訊</option>
 <option value="threadsReply">Threads 公開回覆</option>
 </select></div>
+<div class="field"><label for="reply-keyword">快速找回覆情境（選填）</label><input id="reply-keyword" type="search" maxlength="24" autocomplete="off" placeholder="例如：試喝、怎麼選、冷藏、價格" aria-describedby="reply-keyword-tip"><p id="reply-keyword-tip" class="caption" role="status">只輸入一般關鍵字，不貼顧客私訊、姓名或訂單資料；僅在本頁比對，不儲存、不傳送。</p></div>
 <div role="group" aria-label="常用回覆情境" class="reply-intent-cards">
 <button type="button" data-reply-intent="product" aria-pressed="false">商品與成分<small>規格、商品介紹</small></button>
 <button type="button" data-reply-intent="purchase" aria-pressed="false">詢價與訂購<small>依商品、數量確認</small></button>
@@ -93,6 +97,9 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <button type="button" data-reply-intent="pasteUsage" aria-pressed="false">龜鹿膏搭配<small>雞湯、排骨湯</small></button>
 <button type="button" data-reply-intent="blockUsage" aria-pressed="false">二珍寶／四珍寶<small>搭配燉煮</small></button>
 <button type="button" data-reply-intent="potUsage" aria-pressed="false">一人份／家庭份<small>料理方式</small></button>
+<button type="button" data-reply-intent="trial" aria-pressed="false">申請試喝<small>30cc 玻璃罐試喝規則</small></button>
+<button type="button" data-reply-intent="selection" aria-pressed="false">商品怎麼選<small>型態、規格與使用方式</small></button>
+<button type="button" data-reply-intent="storage" aria-pressed="false">使用與保存<small>開封、冷藏、溫熱方式</small></button>
 <button type="button" data-reply-intent="partner" aria-pressed="false">商家合作<small>合作詢問</small></button>
 </div>
 <p class="caption"><strong>需人工確認的情境</strong>（選取後顯示處理提醒，不產生自動短稿）</p>
@@ -105,7 +112,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <option value="product">查看商品與成分</option><option value="purchase">詢價或訂購</option><option value="orderDelivery">訂單與配送</option><option value="partner">商家合作</option>
 <option value="pasteUsage">龜鹿膏怎麼加進湯？</option><option value="blockUsage">二珍寶／四珍寶怎麼燉？</option>
 <option value="potUsage">一人小鍋／全家大鍋怎麼煮？</option>
-<option value="refund">退換貨、客訴或個資</option><option value="health">健康、用藥或效果</option><option value="unknown">其他／不確定</option>
+<option value="trial">試喝申請</option><option value="selection">比較商品與選購</option><option value="storage">使用與保存</option><option value="refund">退換貨、客訴或個資</option><option value="health">健康、用藥或效果</option><option value="unknown">其他／不確定</option>
 </select></div>
 <div id="reply-draft" class="result" aria-live="polite"></div>
 <div class="actions"><button id="reply-copy" type="button" class="secondary" disabled>複製回覆短稿</button></div>
@@ -331,6 +338,30 @@ handoffNext.addEventListener('click',()=>loadLineHandoffs(handoffOffset+pageSize
 const publicChannels = new Set(['facebookComment','instagramComment','threadsReply']);
 const privateChannels = new Set(['facebookDirect','instagramDirect']);
 const route = 'https://lin.ee/sHZW7NkR';
+const website = 'https://ts15825868.github.io/xianjiawei/';
+// Local, conservative category hint. Never echo the input, fetch, store or transmit it.
+function classifyKeyword(raw) {
+ const text=String(raw||'').normalize('NFKC').slice(0,24).replace(/[\s，。！？、,.!?]+/g,'').toLowerCase();
+ if(!text)return 'unknown';
+ if(/退貨|換貨|退款|客訴|投訴|破損|瑕疵|不滿|個資|帳號|電話|地址|訂單編號/.test(text))return 'refund';
+ if(/病|醫師|醫生|醫療|療效|功效|效果|有效|治療|改善|藥|禁忌|孕|哺乳|過敏|不適|痛|高血壓|腎臟|肝腎|心臟|手術|小孩|幼兒|症狀/.test(text))return 'health';
+ const groups=[
+  ['trial',/試喝|試飲|體驗/],
+  ['purchase',/價格|價錢|價位|多少錢|怎麼買|購買|下單|訂購|庫存|現貨|有貨|優惠/],
+  ['orderDelivery',/運費|配送|出貨|寄送|宅配|物流|付款|匯款|取貨|訂單/],
+  ['selection',/怎麼選|如何選|推薦|比較|差別|哪款|哪一款|哪種|第一次/],
+  ['storage',/開封|保存|冷藏|冷凍|密封|受潮|加熱|溫熱|微波|怎麼吃|怎麼喝|怎麼用|如何食用|食用方式/],
+  ['partner',/商家合作|批發|經銷|通路|合作/]
+ ];
+ const matches=groups.filter(([,pattern])=>pattern.test(text)).map(([intent])=>intent);
+ if(matches.length!==0)return matches.length===1?matches[0]:'unknown';
+ if(/煮|燉|搭配|湯|料理/.test(text)){
+   const paste=/龜鹿膏/.test(text), blocks=/二珍寶|四珍寶|膏湯塊/.test(text);
+   return paste&&blocks?'unknown':paste?'pasteUsage':blocks?'blockUsage':'potUsage';
+ }
+ if(/商品|成分|規格|龜鹿膏|龜鹿飲|鹿茸粉|二珍寶|四珍寶|茶包|龜鹿膠|原料|丹參/.test(text))return 'product';
+ return 'unknown';
+}
 function buildSocialReply(channel, intent) {
  const isPublic = publicChannels.has(channel);
  const isPrivate = privateChannels.has(channel);
@@ -340,12 +371,18 @@ function buildSocialReply(channel, intent) {
   case 'product':
    return {text:'你好，商品成分與包裝規格可在仙加味官網查詢。' + routeText + '，告訴我們你想了解的商品名稱。', note:'複製前確認問題與商品，不加療效或未查證成分。'};
   case 'purchase':
-   return {text:'你好，想詢價或訂購的話，' + routeText + '。告訴我們商品名稱和想要的數量，我們再為你確認。', note:'不公開售價，也不在這裡確認庫存、運費或訂單。'};
+   return {text:'你好，想詢價或訂購的話，' + routeText + '。點選「訂購與試喝」，告訴我們商品名稱和想要的數量，我們再為你確認。', note:'不公開售價，也不在這裡確認庫存、運費或訂單。'};
   case 'orderDelivery':
    return {text:isPublic
      ? '你好，訂單與配送進度請用仙加味官方 LINE 私訊：' + route + '，我們會協助確認。請勿在公開留言提供個人資料。'
      : '你好，請直接在此私訊告訴我們購買的商品，以及想確認的是配送進度、運費或付款方式，我們會協助查詢。',
      note:'先核對同一筆訂單，不猜測庫存、出貨日期、運費或付款結果；不收完整個資，不承諾配送。'};
+  case 'trial':
+   return {text:'你好，仙加味有龜鹿飲 30cc 玻璃罐試喝方案。請先看試喝說明：'+website+'trial.html，再從官方 LINE：'+route+'，點選「訂購與試喝」或送出「申請試喝」，由客服確認資格與配送。',note:'不承諾每位顧客皆符合資格、不在社群確認配送或付款。'};
+  case 'selection':
+   return {text:'你好，可從仙加味商品怎麼選：'+website+'choose.html，依飲品、膏品、粉品等型態比較各商品，再查看成分、規格及使用方式。想進一步確認，'+routeText+'。',note:'依公開商品資料與飲食喜好協助選購，不做個人體質或療效推薦。'};
+  case 'storage':
+   return {text:'你好，每款商品的取用、加熱與保存方式不完全相同。可以先看仙加味使用與保存：'+website+'guide.html，依手上商品的包裝標示為準。若不確定是哪一款，'+routeText+'，告訴我們商品名稱。',note:'不猜測開封後期限、口感是否變質或特定食用劑量；個人用藥交人工確認。'};
   case 'partner':
    return {text:'你好，謝謝你的合作詢問。' + routeText + '，我們會依合作需求安排後續聯繫。', note:'不替品牌承諾合作條件或報價。'};
   case 'pasteUsage':
@@ -368,6 +405,19 @@ const draft = document.getElementById('reply-draft');
 const copy = document.getElementById('reply-copy');
 const note = document.getElementById('reply-note');
 const intentCards = Array.from(document.querySelectorAll('[data-reply-intent]'));
+const keyword = document.getElementById('reply-keyword');
+const keywordTip = document.getElementById('reply-keyword-tip');
+const defaultKeywordTip = '只輸入一般關鍵字，不貼顧客私訊、姓名或訂單資料；僅在本頁比對，不儲存、不傳送。';
+function clearKeyword(){
+ keyword.value='';
+ keywordTip.textContent=defaultKeywordTip;
+}
+keyword.addEventListener('input',()=>{
+ const next=classifyKeyword(keyword.value);
+ intent.value=next;
+ render();
+ keywordTip.textContent=next==='unknown'?'尚未確認單一情境；請手動選卡或由客服查核，不產生可複製草稿。':'已選出可能的回覆情境，請核對下方卡片是否符合原問題。';
+});
 let replyRevision=0;
 function render() {
  replyRevision++;
@@ -377,8 +427,10 @@ function render() {
  note.textContent = result.note + (result.text ? '' : ' 請勿貼上先前情境已複製的文字。');
  copy.disabled = !result.text;
 }
-for (const field of [channel,intent]) field.addEventListener('change',render);
+channel.addEventListener('change',render);
+intent.addEventListener('change',()=>{clearKeyword();render();});
 for (const card of intentCards) card.addEventListener('click', () => {
+ clearKeyword();
  intent.value = card.dataset.replyIntent;
  render();
 });

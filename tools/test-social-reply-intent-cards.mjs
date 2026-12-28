@@ -19,7 +19,7 @@ function element(value='', data={}) {
 function setup(channel='facebookComment', deferred=false) {
  const fields={
   'reply-channel':element(channel),'reply-intent':element('product'),
-  'reply-draft':element(),'reply-copy':element(),'reply-note':element()
+  'reply-draft':element(),'reply-copy':element(),'reply-note':element(),'reply-keyword':element(),'reply-keyword-tip':element()
  };
  const buttons=cards.map(id=>element('',{replyIntent:id}));
  let writes=[], pending=[];
@@ -29,10 +29,10 @@ function setup(channel='facebookComment', deferred=false) {
  return {fields,buttons,writes,pending};
 }
 
-test('ten common and manual cards are unique, semantically buttons and retain the complete selector',()=>{
- assert.equal(cards.length,10);
- assert.equal(new Set(cards).size,10);
- assert.deepEqual(cards,['product','purchase','orderDelivery','pasteUsage','blockUsage','potUsage','partner','refund','health','unknown']);
+test('original ten and three new cards are unique, semantically buttons and retain the complete selector',()=>{
+ assert.equal(cards.length,13);
+ assert.equal(new Set(cards).size,13);
+ assert.deepEqual(cards,['product','purchase','orderDelivery','pasteUsage','blockUsage','potUsage','trial','selection','storage','partner','refund','health','unknown']);
  for(const id of cards)assert.match(html,new RegExp('<option value="'+id+'">'));
  assert.match(html,/role="group" aria-label="常用回覆情境"/);
  assert.match(html,/role="group" aria-label="需人工確認情境"/);
@@ -178,4 +178,19 @@ test('order delivery reply distinguishes public and private, without promising a
   assert.deepEqual(writes,[reply]);
   assert.match(fields['reply-note'].textContent,/尚未發送/);
  }
+});
+
+test('short keywords select useful cards; ambiguous and sensitive topics fail closed',async()=>{
+ const {fields,buttons,writes}=setup();
+ for(const [query,id] of [['試喝','trial'],['冷藏','storage'],['多少錢？','purchase'],['第一次怎麼選','selection'],['龜鹿膏搭配雞湯','pasteUsage'],['四珍寶煮湯','blockUsage'],['怎麼煮？','potUsage'],['運費','orderDelivery'],['龜鹿飲','product'],['試喝及運費','unknown'],['付款帳號','refund'],['試喝、用藥','health'],['不知道','unknown'],['','unknown']]){
+  fields['reply-keyword'].value=query;fields['reply-keyword'].fire('input');
+  assert.equal(fields['reply-intent'].value,id,query);
+  assert.equal(buttons.find(b=>b.dataset.replyIntent===id).aria['aria-pressed'],'true');
+  assert.equal(fields['reply-copy'].disabled,['health','unknown','refund'].includes(id));
+  assert.equal(writes.length,0);
+ }
+ buttons.find(b=>b.dataset.replyIntent==='trial').fire('click');
+ assert.equal(fields['reply-keyword'].value,'');
+ assert.match(fields['reply-draft'].textContent,/30cc 玻璃罐.*trial.html.*申請試喝/);
+ await fields['reply-copy'].fire('click');assert.equal(writes.length,1);
 });
