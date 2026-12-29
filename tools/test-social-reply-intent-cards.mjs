@@ -213,3 +213,26 @@ test('short keywords select useful cards; ambiguous and sensitive topics fail cl
   search.value='沒有';search.fire('input');assert.deepEqual(visible(),['unknown']);assert.match(fields['reply-keyword-tip'].textContent,/沒有相符情境/);
   search.fire('keydown',{key:'Escape',preventDefault(){}});assert.equal(visible().length,13);assert.equal(copy.disabled,true);assert.equal(writes.length,0);
  });
+
+test('symptoms and abnormal product signals take precedence over commercial shortcuts',async()=>{
+ const {fields,buttons,writes}=setup();
+ const cases=[
+  ['試喝後頭暈','health'],['龜鹿膏胸悶','health'],['龜鹿飲喝完呼吸不順','health'],
+  ['龜鹿飲怎麼保存吃完後暈眩','health'],['龜鹿飲嘔吐又想退款','refund'],
+  ['胸痛、想退款','health'],['龜鹿膏發霉','refund'],['180ml玻璃罐漏液','refund'],
+  ['試喝後包裝破損','refund'],['想了解一下龜鹿膏的價格與購買方式後續想問一下孕婦能吃嗎','health'],
+  ['龜鹿膏不會頭暈嗎','health'],['購買龜鹿飲','purchase'],['龜鹿飲保存方式','storage'],
+  ['想問龜鹿膏的價格和購買方式另外是否有試喝組，麻煩幫我了解一下狀況，喝完之後有胸悶','health'],
+  ['價格'+ '問'.repeat(80),'unknown']
+ ];
+ for(const [q,id] of cases){
+   fields['reply-keyword'].value=q;fields['reply-keyword'].fire('input');
+   assert.equal(fields['reply-intent'].value,id,q);
+   assert.equal(fields['reply-copy'].disabled,['health','refund','unknown'].includes(id),q);
+   if(['health','refund','unknown'].includes(id)){await fields['reply-copy'].fire('click');assert.equal(writes.length,0);}
+   if(id==='health')assert.match(fields['reply-note'].textContent,/緊急醫療協助/);
+   if(id==='refund')assert.match(fields['reply-note'].textContent,/暫停食用/);
+ }
+ assert.doesNotMatch(html,/id="reply-keyword"[^>]+maxlength=/);
+ assert.match(fields['reply-keyword-tip'].textContent,/80 字以內/);
+});
