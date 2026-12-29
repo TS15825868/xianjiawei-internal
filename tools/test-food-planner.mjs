@@ -154,3 +154,37 @@ test('planner visual field explains valid values and checks before sending',()=>
  const verify=source.indexOf('if(!validVisualCode(inp.visual.value))');const submit=source.indexOf("const j=await api('/api/food-planner',{action:r?'edit':'create',entry})");
  assert.ok(verify>=0&&submit>verify);
 });
+
+test('planner keeps common search visible and advanced filters collapsed by default',()=>{
+ const html=fs.readFileSync(new URL('../food-planner.html',import.meta.url),'utf8');
+ const advanced=html.match(/<details id="advanced" class="advanced">([\s\S]+?)<\/details>/)?.[1];
+ assert.ok(advanced);
+ for(const id of ['platform','season','flavor','temperature','method','priority','start','end','sort']){
+  assert.ok(advanced.includes('id="'+id+'"'),id+' is retained in the optional panel');
+ }
+ for(const id of ['search','kind','review','schedule','view']){
+  assert.ok(html.includes('id="'+id+'"')&&!advanced.includes('id="'+id+'"'),id+' remains directly accessible');
+ }
+});
+test('clear removes hidden filters and filtering views without changing table layout or ordering',()=>{
+ const html=fs.readFileSync(new URL('../food-planner.html',import.meta.url),'utf8');
+ const source=html.split('<script>')[1].split('</script>')[0];
+ const entries=source.match(/const filterEntries=[^\n]+/)?.[0];
+ const helpers=source.slice(source.indexOf('const filterIds='),source.indexOf('function filtered(){'));
+ const values=Object.fromEntries(['search','kind','platform','review','schedule','season','flavor','temperature','method','priority','start','end','sort','view','advancedSummary'].map(k=>[k,{value:''}]));
+ let renders=0;
+ const run=new Function('$','render',entries+';'+helpers+'return {clearFilters,updateAdvancedSummary};')(id=>values[id],()=>renders++);
+ for(const view of ['video','festival','food','table','card']){
+  for(const key of Object.keys(values))values[key].value='selected';
+  values.view.value=view;values.sort.value='priority';
+  run.updateAdvancedSummary();assert.equal(values.advancedSummary.textContent,'更多篩選與排序（已選 8 項）・自訂排序');
+  run.clearFilters();
+  for(const key of ['search','kind','platform','review','schedule','season','flavor','temperature','method','priority','start','end'])assert.equal(values[key].value,'',key);
+  assert.equal(values.view.value,view==='table'?'table':'card');
+  assert.equal(values.sort.value,'priority');
+  run.updateAdvancedSummary();assert.equal(values.advancedSummary.textContent,'更多篩選與排序・自訂排序');
+ }
+ assert.equal(renders,5);
+ assert.ok(source.includes("$('clear').addEventListener('click',clearFilters)"));
+ assert.ok(source.includes("empty.append(button('清除篩選',()=>{clearFilters();$('clear').focus({preventScroll:true});}))"));
+});
