@@ -91,7 +91,7 @@ button.primary{background:var(--navy);color:#fff}button.secondary{background:#f0
 <option value="instagramComment">Instagram 公開留言</option><option value="instagramDirect">Instagram 私訊</option>
 <option value="threadsReply">Threads 公開回覆</option>
 </select></div>
-<div class="field"><label for="reply-keyword">快速找回覆情境（選填）</label><div class="reply-keyword-row"><input id="reply-keyword" type="search" maxlength="24" autocomplete="off" placeholder="例如：試喝、怎麼選、冷藏、價格" aria-describedby="reply-keyword-tip"><button id="reply-keyword-clear" class="secondary" type="button" disabled>清除搜尋</button></div><p id="reply-keyword-tip" class="caption" role="status">只輸入一般關鍵字，不貼顧客私訊、姓名或訂單資料；僅在本頁比對，不儲存、不傳送。</p></div>
+<div class="field"><label for="reply-keyword">快速找回覆情境（選填）</label><div class="reply-keyword-row"><input id="reply-keyword" type="search" autocomplete="off" placeholder="例如：試喝、怎麼選、冷藏、價格" aria-describedby="reply-keyword-tip"><button id="reply-keyword-clear" class="secondary" type="button" disabled>清除搜尋</button></div><p id="reply-keyword-tip" class="caption" role="status">只輸入一般關鍵字，不貼顧客私訊、姓名或訂單資料；僅在本頁比對，不儲存、不傳送。</p></div>
 <div role="group" aria-label="常用回覆情境" class="reply-intent-cards">
 <button type="button" data-reply-intent="product" aria-pressed="false">商品與成分<small>規格、商品介紹</small></button>
 <button type="button" data-reply-intent="purchase" aria-pressed="false">詢價與訂購<small>依商品、數量確認</small></button>
@@ -343,10 +343,13 @@ const route = 'https://lin.ee/sHZW7NkR';
 const website = 'https://ts15825868.github.io/xianjiawei/';
 // Local, conservative category hint. Never echo the input, fetch, store or transmit it.
 function findKeywordCandidates(raw) {
- const text=String(raw||'').normalize('NFKC').slice(0,24).replace(/[\s，。！？、,.!?]+/g,'').toLowerCase();
+ const normalized=String(raw||'').normalize('NFKC');
+ if(normalized.length>80)return ['unknown'];
+ const text=normalized.replace(/[\s，。！？、,.!?]+/g,'').toLowerCase();
  if(!text)return [];
- if(/退貨|換貨|退款|客訴|投訴|破損|瑕疵|不滿|個資|帳號|電話|地址|訂單編號/.test(text))return ['refund'];
- if(/病|醫師|醫生|醫療|療效|功效|效果|有效|治療|改善|藥|禁忌|孕|哺乳|過敏|不適|痛|高血壓|腎臟|肝腎|心臟|手術|小孩|幼兒|症狀/.test(text))return ['health'];
+ if(/胸痛|胸悶|呼吸困難|呼吸不順|喘不過氣|窒息|昏迷|意識不清/.test(text))return ['health'];
+ if(/退貨|換貨|退款|客訴|投訴|破損|瑕疵|不滿|個資|帳號|電話|地址|訂單編號|發霉|發黴|變質|異味|漏液|漏水|包裝破|瓶罐破|膨罐|膨包/.test(text))return ['refund'];
+ if(/病|醫師|醫生|醫療|療效|功效|效果|有效|治療|改善|藥|禁忌|孕|哺乳|過敏|不適|痛|高血壓|腎臟|肝腎|心臟|手術|小孩|幼兒|症狀|頭暈|暈眩|嘔吐|噁心|腹瀉|心悸|紅疹|起疹|喉嚨腫|嘴唇腫/.test(text))return ['health'];
  const groups=[
   ['trial',/試喝|試飲|體驗|^試$/],
   ['purchase',/價格|價錢|價位|多少錢|怎麼買|購買|下單|訂購|庫存|現貨|有貨|優惠|^(錢|價|買)$/],
@@ -396,9 +399,9 @@ function buildSocialReply(channel, intent) {
   case 'potUsage':
    return {text:'你好，一個人用小鍋，全家喝再換大鍋、按食譜調整食材與水量。先把湯煮滾再轉小火；份量少不代表肉的熟成時間要減半。想看排骨湯、雞湯或雞腿湯做法，' + routeText + '。', note:'只提供家常料理建議；小鍋、大鍋的實際備料以正式食譜為準。'};
   case 'refund':
-   return {text:'',note:'交人工客服處理退換貨、客訴、訂單或個資；請勿在公開留言索取資料。'};
+   return {text:'',note:'交人工客服處理退換貨、客訴、訂單、商品異常或個資；疑似變質先提醒暫停食用，不判斷原因、不承諾退款。請勿在公開留言索取資料。'};
   case 'health':
-   return {text:'',note:'交人工客服，不推測療效、用量或與藥品併用；必要時由專業人員答覆。'};
+   return {text:'',note:'交人工客服，不推測療效、用量或與藥品併用；必要時由專業人員答覆。若顧客當下有胸痛、呼吸困難、意識不清等緊急症狀，請提醒立即尋求緊急醫療協助（台灣 119），不要繼續推薦商品。'};
   default:
    return {text:'',note:'情境未確認，請人工查核，不產生可複製短稿。'};
  }
@@ -423,13 +426,13 @@ function clearKeyword(){
  keywordTip.textContent=defaultKeywordTip;
 }
 keyword.addEventListener('input',()=>{
- const active=Boolean(keyword.value.trim()), candidates=findKeywordCandidates(keyword.value);
+ const active=Boolean(keyword.value.trim()), tooLong=keyword.value.normalize('NFKC').length>80, candidates=findKeywordCandidates(keyword.value);
  const next=candidates.length===1?candidates[0]:'unknown';
  filterCards(active?candidates:null);
  keywordClear.disabled=!active;
  intent.value=next;
  render();
- keywordTip.textContent=!active?defaultKeywordTip:candidates.length>1?`找到 ${candidates.length} 個可能情境，請選一張卡；未選定前不產生可複製草稿。`:candidates.length===1?'找到 1 個可能情境，請核對下方卡片是否符合原問題。':'沒有相符情境。請清除搜尋查看所有卡片，或由客服查核；不產生可複製草稿。';
+ keywordTip.textContent=!active?defaultKeywordTip:tooLong?'請縮短到 80 字以內的一般關鍵字，避免遺漏原問題；長句請人工查核，不產生草稿。':candidates.length>1?`找到 ${candidates.length} 個可能情境，請選一張卡；未選定前不產生可複製草稿。`:candidates.length===1?'找到 1 個可能情境，請核對下方卡片是否符合原問題。':'沒有相符情境。請清除搜尋查看所有卡片，或由客服查核；不產生可複製草稿。';
 });
 function resetSearch(){
  clearKeyword();
