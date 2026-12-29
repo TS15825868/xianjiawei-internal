@@ -59,3 +59,42 @@ test('actual ERP products entrypoint renders and searches the read-only referenc
   assert.equal(list.innerHTML,'<p>找不到符合的商品或成分。</p>');
   assert.deepEqual(requests,[['/api/modules/products','GET'],['/api/me','GET']]);
 });
+
+test('ERP product list capacity aliases and strict numeric boundaries; other modules unchanged',async()=>{
+  const products=Object.entries(JSON.parse(read('data/current-sales-authority.json')).products)
+    .map(([id,{name,specification}],i)=>({id,name,specification,status:i===2?'active':'draft'}));
+  // Fixture with a different advertised package in notes: do not treat it as its own capacity.
+  products[0].notes='另有180cc飲品';
+  const nodes=new Map(),requests=[];
+  const node=(key)=>{
+    if(!nodes.has(key))nodes.set(key,{style:{},value:'',innerHTML:'',handlers:{},dataset:{},setAttribute(){},addEventListener(type,fn){this.handlers[type]=fn;},insertAdjacentHTML(_,value){this.innerHTML+=value;}});
+    return nodes.get(key);
+  };
+  const ctx=vm.createContext({
+    window:{addEventListener(){}},location:{hash:'#products'},FormData,AbortController,Response,
+    setTimeout,clearTimeout,console,XJWCustomerGrowth:{fields:{}},
+    document:{querySelector:node,querySelectorAll:()=>[],addEventListener(){},createElement:()=>node('new'),body:{appendChild(){}}},
+    async fetch(url,options){requests.push([url,options.method||'GET']);return Response.json(url==='/api/me'?{role:'owner'}:{items:products});}
+  });
+  await vm.runInContext(app,ctx);
+  const filter=node('#listFilter'),list=node('#listRoot');
+  const found=()=>Array.from(list.innerHTML.matchAll(/data-record-view="([^"]+)"/g),m=>m[1]);
+  for(const [query,expected] of [
+    ['180ml',['guilu-drink-180']],['30毫升',['guilu-drink-30']],['１８０ＭＬ',['guilu-drink-180']],
+    ['３０ＣＣ',['guilu-drink-30']],['龜鹿高',['guilu-gao']],['鹿容粉',['luerong-fen']],
+    ['龟鹿饮',['guilu-drink-30','guilu-drink-180']],['龟鹿飲',['guilu-drink-30','guilu-drink-180']],
+    ['龜鹿飲 180 ml',['guilu-drink-180']],['80cc',[]],['130ml',[]],['８０ｍＬ',[]],
+    ['130cc',[]],['30cc',['guilu-drink-30']],['180cc',['guilu-drink-180']],['100g',['guilu-gao']],
+    ['草稿無符號',[]],['',products.map(p=>p.id)]
+  ]){
+    filter.value=query;filter.handlers.input({target:filter});
+    assert.deepEqual(found(),expected,query);
+  }
+  // Exercise the actual filter with status unchanged, and the non-product module route.
+  const filtered=vm.runInContext("state.filter='180ml';state.status='draft';filterItems(state.items,'products').map(x=>x.id)",ctx);
+  assert.deepEqual(Array.from(filtered),[]);
+  assert.deepEqual(Array.from(vm.runInContext("state.status='all';filterItems(state.items,'products').map(x=>x.id)",ctx)),['guilu-drink-180']);
+  assert.deepEqual(Array.from(vm.runInContext("filterItems(state.items,'inventory').map(x=>x.id)",ctx)),[]);
+  assert.deepEqual(Array.from(vm.runInContext("state.filter='80cc';filterItems(state.items,'customers').map(x=>x.id)",ctx)),['guilu-gao','guilu-drink-180']);
+  assert.deepEqual(requests,[['/api/modules/products','GET'],['/api/me','GET']]);
+});

@@ -234,9 +234,27 @@ function toolbar(module){
   const status=(module==='posts'||module==='calendar')?`<select id="listStatus"><option value="all">全部狀態</option>${['draft','pending_review','approved','scheduled','published'].map((value)=>`<option value="${value}" ${state.status===value?'selected':''}>${statusLabel(value)}</option>`).join('')}</select>`:'';
   return `<div class="xjw-toolbar"><input id="listFilter" type="search" placeholder="搜尋名稱、標題、規格或文案" value="${esc(state.filter)}">${status}<button class="btn" data-clear-filter>清除</button></div>`;
 }
-function filterItems(items){
+// Product-only matching: the other ERP modules retain their original literal filter.
+const productSearchNorm = (value='') => norm(String(value).normalize('NFKC'))
+  .replace(/(\d+(?:\.\d+)?)(?:毫升|ml)(?![a-z])/g,'$1cc');
+function productSearchMatches(item,rawQuery){
+  const query=productSearchNorm(rawQuery).replace(/龟鹿/g,'龜鹿').replace(/龜鹿饮/g,'龜鹿飲').replace(/龜鹿高/g,'龜鹿膏').replace(/鹿容粉/g,'鹿茸粉');
+  if(!query)return true;
+  const capacityTokens=[...query.matchAll(/\d+(?:\.\d+)?cc(?![a-z0-9])/g)].map(match=>match[0]);
+  const identity=productSearchNorm([item.name,item.specification,item.spec,item.source_product,item.source_specification].filter(Boolean).join('|'));
+  // Require each capacity in the product's own name/specification, not other text,
+  // prices or SKUs. Numeric boundaries prevent 80cc/130cc from matching 180cc/30cc.
+  const hasExactCapacity=token=>{
+    const escape=token.replaceAll('.','\\.');
+    return new RegExp('(?:^|[^0-9.])'+escape+'(?![a-z0-9])').test(identity);
+  };
+  if(capacityTokens.some(token=>!hasExactCapacity(token)))return false;
+  if(capacityTokens.length&&capacityTokens.every(token=>token===query))return true;
+  return productSearchNorm(JSON.stringify(item)).includes(query);
+}
+function filterItems(items,module){
   const query=norm(state.filter);
-  return items.filter((item)=>(!query||norm(JSON.stringify(item)).includes(query))&&(state.status==='all'||item.status===state.status));
+  return items.filter((item)=>(module==='products'?productSearchMatches(item,state.filter):(!query||norm(JSON.stringify(item)).includes(query)))&&(state.status==='all'||item.status===state.status));
 }
 function postAudit(post){
   const copy=norm([post.title,post.headline,post.copy,post.category].join(' '));
@@ -271,7 +289,7 @@ function postRows(items,calendar=false){
   }).join('')}</div>`;
 }
 function genericRows(items,module){
-  const list=filterItems(items);
+  const list=filterItems(items,module);
   if(!list.length) return '<section class="card" style="padding:20px"><p>目前沒有符合條件的資料。</p></section>';
   if(module==='assets') return `<div class="xjw-asset-grid">${list.map((item)=>`<article class="card xjw-asset-card">${item.file_url?`<img src="${esc(item.file_url)}" alt="${esc(item.name||'素材')}">`:'<div class="xjw-warning">沒有可預覽網址</div>'}<h3>${esc(item.name||item.id||'未命名')}</h3><div class="xjw-meta"><span>${esc(item.category||'未分類')}</span><span>${esc(item.width||0)}×${esc(item.height||0)}</span></div><div class="xjw-actions"><button class="btn small" data-record-view="${esc(item.id)}">查看</button><button class="btn small orange" data-record-edit="${esc(item.id)}" data-module="assets">編輯</button></div></article>`).join('')}</div>`;
   return `<div class="xjw-list">${list.map((item)=>{
