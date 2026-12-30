@@ -8,6 +8,10 @@ const NAV = [
 ];
 const TITLES = Object.fromEntries(NAV.map(([id,label])=>[id,label]));
 const state = { route:'dashboard', me:null, items:[], filter:'', status:'all', busy:false };
+// Only the most recent route render may update the list, visible view or connection state.
+// A slower GET from the previous route must not leave records actionable under a different module.
+let renderRevision=0;
+const isCurrentRender=(revision)=>revision===renderRevision;
 const $ = (selector, root=document) => root.querySelector(selector);
 const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
 const esc = (value='') => String(value).replace(/[&<>"']/g,(char)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -100,8 +104,9 @@ function errorView(error){
   $('#retryButton')?.addEventListener('click',render);
 }
 
-async function dashboard(){
+async function dashboard(revision){
   const data=await api('/overview');
+  if(!isCurrentRender(revision))return;
   const posts=data?.posts||{}; const modules=data?.modules||{};
   const metrics=[
     ['待審貼文',Number(posts.draft||0)+Number(posts.pending_review||0),'posts'],
@@ -120,10 +125,11 @@ async function dashboard(){
     </div>
     <div class="metric-grid">${metrics.map(([label,value,route])=>`<article class="card metric"><small>${label}</small><strong>${value}</strong><a href="#${route}">查看資料 →</a></article>`).join('')}</div>`;
   if(['owner','admin'].includes(state.me?.role)){
-    try{const proof=await api('/acquisition-data-readiness');if(state.route==='dashboard')$('#app').insertAdjacentHTML('beforeend',acquisitionReadinessPanel(proof));}
-    catch{if(state.route==='dashboard')$('#app').insertAdjacentHTML('beforeend','<section class="card" style="padding:16px">正式資料來源核對暫無法讀取（不視為零）。</section>');}
+    try{const proof=await api('/acquisition-data-readiness');if(isCurrentRender(revision))$('#app').insertAdjacentHTML('beforeend',acquisitionReadinessPanel(proof));}
+    catch{if(isCurrentRender(revision))$('#app').insertAdjacentHTML('beforeend','<section class="card" style="padding:16px">正式資料來源核對暫無法讀取（不視為零）。</section>');}
   }
-  try{const customers=await api('/modules/customers');if(state.route==='dashboard'&&Array.isArray(customers))$('#app').insertAdjacentHTML('beforeend',customerGrowthPanel(customers,false));}catch{if(state.route==='dashboard')$('#app').insertAdjacentHTML('beforeend','<section class="card" style="padding:16px">客戶成效暫無法讀取（不視為零）。</section>');}
+  if(!isCurrentRender(revision))return;
+  try{const customers=await api('/modules/customers');if(isCurrentRender(revision)&&Array.isArray(customers))$('#app').insertAdjacentHTML('beforeend',customerGrowthPanel(customers,false));}catch{if(isCurrentRender(revision))$('#app').insertAdjacentHTML('beforeend','<section class="card" style="padding:16px">客戶成效暫無法讀取（不視為零）。</section>');}
 }
 
 const followupGroups = {
@@ -184,7 +190,7 @@ function openFollowupEditor(item){
   });
 }
 
-async function followupPage(){
+async function followupPage(revision){
   state.items=[];
   setConnection('跟進資料讀取中…');
   const heading=`<div class="page-head"><div><h1>今日跟進</h1><p>今天要回誰、哪一筆該接著處理，都從這裡開始。</p></div><a class="btn" href="#customers">客戶管理</a></div>
@@ -195,7 +201,7 @@ async function followupPage(){
   const output=$('#followupList');
   try{
     const records=await api('/modules/customers');
-    if(location.hash!=='#followup'||!output.isConnected)return;
+    if(!isCurrentRender(revision)||location.hash!=='#followup'||!output.isConnected)return;
     const items=Array.isArray(records)?records:records?.items||records?.results||records?.records;
     if(!Array.isArray(items))throw new Error('資料格式不符');
     state.items=items.filter(item=>item&&typeof item.id==='string'&&item.id);
@@ -204,7 +210,7 @@ async function followupPage(){
     output.innerHTML=followupView(state.items,today);
     setConnection('D1 雲端已連線');
   }catch{
-    if(location.hash!=='#followup'||!output.isConnected)return;
+    if(!isCurrentRender(revision)||location.hash!=='#followup'||!output.isConnected)return;
     setConnection('跟進資料讀取失敗',true);
     output.textContent='客戶跟進暫時無法讀取，不代表沒有待辦。可重新整理，或先使用上方客服入口。';
   }
@@ -302,9 +308,10 @@ function bindFilters(module){
   if(input) input.addEventListener('input',(event)=>{state.filter=event.target.value; $('#listRoot').innerHTML=module==='posts'||module==='calendar'?postRows(state.items,module==='calendar'):genericRows(state.items,module);});
   if(select) select.addEventListener('change',(event)=>{state.status=event.target.value; $('#listRoot').innerHTML=postRows(state.items,module==='calendar');});
 }
-async function modulePage(module){
-  if(module==='platforms') return platformPage();
+async function modulePage(module,revision){
+  if(module==='platforms') return platformPage(revision);
   const data=await api(endpointFor(module));
+  if(!isCurrentRender(revision))return;
   const items=Array.isArray(data)?data:(data?.items||data?.results||data?.records||[]); state.items=items;
   if(module==='settings'&&!Array.isArray(data)){
     const settings=data?.settings||data?.brand||data;
@@ -323,8 +330,9 @@ async function modulePage(module){
   if(module==='customers')$('#app').insertAdjacentHTML('beforeend',customerGrowthPanel(items,true));
   bindFilters(module);
 }
-async function platformPage(){
+async function platformPage(revision){
   const data=await api('/platform-authorization');
+  if(!isCurrentRender(revision))return;
   const platforms=data?.platforms||{};
   $('#app').innerHTML=`<div class="page-head"><div><h1>平台授權</h1><p>此頁只顯示是否已設定，不會顯示 Token 內容。</p></div><button class="btn" id="recheckPlatforms">重新檢查</button></div><div class="xjw-list">${Object.entries(platforms).map(([name,info])=>`<article class="card xjw-row"><div class="xjw-row-head"><h3>${esc(name)}</h3><span class="status-pill ${info.ready?'approved':'draft'}">${info.ready?'已設定':info.manualRequired?'人工發布':'未完成'}</span></div><div class="xjw-meta"><span>模式：${esc(info.mode||'未設定')}</span></div><div class="${info.ready?'xjw-ok':info.manualRequired?'xjw-warning':'xjw-danger'}">${esc(info.reason||info.message||(info.ready?'伺服器已讀取必要設定。':'尚未完成設定。'))}</div></article>`).join('')}</div>`;
   $('#recheckPlatforms')?.addEventListener('click',render);
@@ -404,9 +412,12 @@ function quickAction(type){
 }
 
 async function render(){
-  state.route=(location.hash||'#dashboard').slice(1); if(!TITLES[state.route]) state.route='dashboard'; state.filter=''; state.status='all'; nav(); loading();
-  try{if(state.route==='dashboard') await dashboard(); else if(state.route==='followup'){await followupPage();return;} else await modulePage(state.route); setConnection('D1 雲端已連線');}
-  catch(error){setConnection('連線失敗',true); errorView(error);}
+  const revision=++renderRevision;
+  state.route=(location.hash||'#dashboard').slice(1); if(!TITLES[state.route]) state.route='dashboard';
+  const route=state.route;
+  state.items=[]; state.filter=''; state.status='all'; nav(); loading(); setConnection('資料讀取中…');
+  try{if(route==='dashboard') await dashboard(revision); else if(route==='followup'){await followupPage(revision);return;} else await modulePage(route,revision); if(isCurrentRender(revision))setConnection('D1 雲端已連線');}
+  catch(error){if(isCurrentRender(revision)){setConnection('連線失敗',true); errorView(error);}}
 }
 function bind(){
   window.addEventListener('hashchange',()=>{document.body.classList.remove('sidebar-open');closeModal();render();});
