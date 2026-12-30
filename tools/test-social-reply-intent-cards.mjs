@@ -236,3 +236,32 @@ test('symptoms and abnormal product signals take precedence over commercial shor
  assert.doesNotMatch(html,/id="reply-keyword"[^>]+maxlength=/);
  assert.match(fields['reply-keyword-tip'].textContent,/80 字以內/);
 });
+test('natural after-sales and cancellation override trial and purchase shortcuts across all channels',async()=>{
+ const cases=[
+  ['訂單怎麼還沒收到','orderDelivery'],['出貨了嗎','orderDelivery'],['已匯款但沒收到','orderDelivery'],
+  ['還沒收到','orderDelivery'],['試喝還沒收到','orderDelivery'],['試喝出貨了嗎','orderDelivery'],
+  ['試喝訂單怎麼還沒收到','orderDelivery'],['試飲已經匯款了但還沒收到','orderDelivery'],
+  ['已付款但沒收到，想購買龜鹿膏','orderDelivery'],['我要買龜鹿飲但上次訂單還沒收到','orderDelivery'],
+  ['試喝寄出了嗎','orderDelivery'],['試喝配送進度','orderDelivery'],
+  ['取消試喝','refund'],['試喝取消、再詢價','refund'],['取消訂單想重新購買','refund'],
+  ['不要試喝','unknown'],['不想試飲，想購買','unknown'],
+  ['試喝取消後胸悶','health'],['試喝沒收到，想退款','refund'],['試喝後發霉','refund'],
+  ['申請試喝','trial'],['試喝運費','unknown'],['購買龜鹿膏','purchase'],['龜鹿膏怎麼保存','storage'],
+  ['沒收到優惠通知','unknown']
+ ];
+ for(const channel of ['facebookComment','facebookDirect','instagramComment','instagramDirect','threadsReply']){
+  const {fields,buttons,writes}=setup(channel);
+  for(const [q,id] of cases){
+   fields['reply-keyword'].value=q;fields['reply-keyword'].fire('input');
+   assert.equal(fields['reply-intent'].value,id,channel+' '+q);
+   assert.equal(buttons.find(b=>b.dataset.replyIntent===id).aria['aria-pressed'],'true',q);
+   assert.equal(fields['reply-copy'].disabled,['refund','health','unknown'].includes(id),q);
+   if(id==='orderDelivery'){
+     assert.deepEqual(buttons.filter(b=>!b.hidden).map(b=>b.dataset.replyIntent),['orderDelivery','unknown'],q);
+     assert.match(fields['reply-draft'].textContent,/協助確認|協助查詢/);
+     assert.doesNotMatch(fields['reply-draft'].textContent,/申請試喝|訂購與試喝/);
+   }
+   if(['refund','health','unknown'].includes(id)){await fields['reply-copy'].fire('click');assert.equal(writes.length,0,q);}
+  }
+ }
+});
