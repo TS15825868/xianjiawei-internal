@@ -350,6 +350,14 @@ function findKeywordCandidates(raw) {
  if(/胸痛|胸悶|呼吸困難|呼吸不順|喘不過氣|窒息|昏迷|意識不清/.test(text))return ['health'];
  if(/退貨|換貨|退款|客訴|投訴|破損|瑕疵|不滿|個資|帳號|電話|地址|訂單編號|發霉|發黴|變質|異味|漏液|漏水|包裝破|瓶罐破|膨罐|膨包/.test(text))return ['refund'];
  if(/病|醫師|醫生|醫療|療效|功效|效果|有效|治療|改善|藥|禁忌|孕|哺乳|過敏|不適|痛|高血壓|腎臟|肝腎|心臟|手術|小孩|幼兒|症狀|頭暈|暈眩|嘔吐|噁心|腹瀉|心悸|紅疹|起疹|喉嚨腫|嘴唇腫/.test(text))return ['health'];
+ // Existing-order problems and cancellations must not offer a new sale/trial draft.
+ if(/取消|撤銷|撤單|退訂|不想要了|不要了/.test(text))return ['refund'];
+ if(/(?:不想再|不想|不要|不用|不需要|不必|不打算)(?:申請)?(?:試喝|試飲|體驗)/.test(text))return ['unknown'];
+ const missingReceipt=/沒收到|未收到|收不到/.test(text);
+ const deliveryContext=/訂單|試喝|試飲|貨|包裹|物流|配送|寄送|付款|匯款|龜鹿膏|龜鹿飲|鹿茸粉|二珍寶|四珍寶/.test(text);
+ if(/(?:已經|已|先前|之前)(?:付款|匯款)|(?:付款|匯款)了|付過款|錢已付|(?:還|尚)?(?:沒|未)(?:到貨|寄出|出貨)|出貨了嗎|寄出了嗎|寄了嗎|寄了沒|出貨沒|(?:何時|什麼時候)(?:出貨|寄出)|配送進度|物流進度|訂單進度|查物流|查訂單|貨到哪/.test(text)
+   || (missingReceipt&&(deliveryContext||/^(?:怎麼|為什麼)?(?:還|尚)?(?:沒收到|未收到|收不到)(?:呢|啊|耶|嗎)?$/.test(text))))return ['orderDelivery'];
+ if(missingReceipt)return ['unknown'];
  const groups=[
   ['trial',/試喝|試飲|體驗|^試$/],
   ['purchase',/價格|價錢|價位|多少錢|怎麼買|購買|下單|訂購|庫存|現貨|有貨|優惠|^(錢|價|買)$/],
