@@ -67,7 +67,9 @@ async function api(url,body){
 }
 function option(id,values){const select=$(id),old=select.value;const first=select.options[0].cloneNode(true);select.replaceChildren(first);for(const v of values){const o=el('option','',v);o.value=v;select.append(o);}if([...select.options].some(o=>o.value===old))select.value=old;}
 const filterEntries={kind:'kind',platform:'platforms',review:'review',schedule:'schedule',season:'season',flavor:'flavor',temperature:'temperature',method:'method',priority:'priority'};
-function refreshFilters(){for(const [f,k] of Object.entries(filterEntries)){option(f,[...new Set(records.flatMap(r=>tokenize(r[k])))].sort((a,b)=>a.localeCompare(b,'zh-Hant')));}}
+const singleValueFilters=new Set(['kind','review','schedule','priority']);
+function filterValues(filter,value){return singleValueFilters.has(filter)?(value?[value]:[]):tokenize(value);}
+function refreshFilters(){for(const [f,k] of Object.entries(filterEntries)){option(f,[...new Set(records.flatMap(r=>filterValues(f,r[k])))].sort((a,b)=>a.localeCompare(b,'zh-Hant')));}}
 const filterIds=['search',...Object.keys(filterEntries),'start','end'];
 const advancedIds=['platform','season','flavor','temperature','method','priority','start','end'];
 const viewFilters=new Set(['video','festival','food']);
@@ -88,7 +90,7 @@ function filtered(){
   if(view==='food'&&!['食材圖鑑','料理搭配'].includes(r.kind))return false;
   if(view==='festival'&&!['節氣','節慶'].includes(r.kind))return false;
   if(terms.length&&!terms.every(t=>keys.map(k=>r[k]||'').join(' ').toLowerCase().includes(t)))return false;
-  for(const [f,k] of Object.entries(filterEntries))if($(f).value&&r[k]!==$(f).value&&!tokenize(r[k]).includes($(f).value))return false;
+  for(const [f,k] of Object.entries(filterEntries))if($(f).value&&!filterValues(f,r[k]).includes($(f).value))return false;
   return (!$('start').value||(r.date&&r.date>=$('start').value))&&(!$('end').value||(r.date&&r.date<=$('end').value));
  });
  const p={高:0,中:1,低:2};return rows.sort((a,b)=>$('sort').value==='title'?a.title.localeCompare(b.title,'zh-Hant'):$('sort').value==='priority'?(p[a.priority]??3)-(p[b.priority]??3)||(a.date||'9999').localeCompare(b.date||'9999'):(a.date||'9999').localeCompare(b.date||'9999'));
