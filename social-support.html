@@ -352,12 +352,16 @@ function findKeywordCandidates(raw) {
  if(/病|醫師|醫生|醫療|療效|功效|效果|有效|治療|改善|藥|禁忌|孕|哺乳|過敏|不適|痛|高血壓|腎臟|肝腎|心臟|手術|小孩|幼兒|症狀|頭暈|暈眩|嘔吐|噁心|腹瀉|心悸|紅疹|起疹|喉嚨腫|嘴唇腫/.test(text))return ['health'];
  // Existing-order problems and cancellations must not offer a new sale/trial draft.
  if(/取消|撤銷|撤單|退訂|不想要了|不要了/.test(text))return ['refund'];
+ // Explicit human handoff must not be replaced by a commercial draft.
+ if(/真人客服|人工客服|客服真人|客服人工|(?:找|轉|轉接|聯絡|聯繫|請|要|需要|想要|想找|想轉|幫我找)(?:真人|人工|專人)(?:客服|服務)?|(?:找|聯絡|聯繫|轉接)(?:一下|個)?客服/.test(text))return ['unknown'];
  if(/(?:不想再|不想|不要|不用|不需要|不必|不打算)(?:申請)?(?:試喝|試飲|體驗)/.test(text))return ['unknown'];
- const missingReceipt=/沒收到|未收到|收不到/.test(text);
+ const missingReceipt=/沒收到|未收到|收不到|沒領到|未領到|領不到|沒拿到|未拿到|拿不到|沒取到|未取到|取不到|沒領取|未領取/.test(text);
  const deliveryContext=/訂單|試喝|試飲|貨|包裹|物流|配送|寄送|付款|匯款|龜鹿膏|龜鹿飲|鹿茸粉|二珍寶|四珍寶/.test(text);
  if(/(?:已經|已|先前|之前)(?:付款|匯款)|(?:付款|匯款)了|付過款|錢已付|(?:還|尚)?(?:沒|未)(?:到貨|寄出|出貨)|出貨了嗎|寄出了嗎|寄了嗎|寄了沒|出貨沒|(?:何時|什麼時候)(?:出貨|寄出)|配送進度|物流進度|訂單進度|查物流|查訂單|貨到哪/.test(text)
-   || (missingReceipt&&(deliveryContext||/^(?:怎麼|為什麼)?(?:還|尚)?(?:沒收到|未收到|收不到)(?:呢|啊|耶|嗎)?$/.test(text))))return ['orderDelivery'];
+   || (missingReceipt&&(deliveryContext||/^(?:怎麼|為什麼)?(?:還|尚)?(?:沒收到|未收到|收不到|沒領到|未領到|領不到|沒拿到|未拿到|拿不到|沒取到|未取到|取不到)(?:呢|啊|耶|嗎)?$/.test(text))))return ['orderDelivery'];
  if(missingReceipt)return ['unknown'];
+ // An explicit refusal is not a purchase request; let staff clarify rather than upsell.
+ if(/(?:不想再|不想|不要|不用|不需要|不必|不打算|暫不|先不)(?:再)?(?:購買|下單|訂購|買|訂)/.test(text))return ['unknown'];
  const groups=[
   ['trial',/試喝|試飲|體驗|^試$/],
   ['purchase',/價格|價錢|價位|多少錢|怎麼買|購買|下單|訂購|庫存|現貨|有貨|優惠|^(錢|價|買)$/],
@@ -372,7 +376,7 @@ function findKeywordCandidates(raw) {
    const paste=/龜鹿膏/.test(text), blocks=/二珍寶|四珍寶|膏湯塊/.test(text);
    matches.push(...(paste&&blocks?['pasteUsage','blockUsage']:paste?['pasteUsage']:blocks?['blockUsage']:['potUsage']));
  }
- if(/成分|成份|規格|原料|商品介紹/.test(text))matches.push('product');
+ if(/成分|成份|規格|原料|商品介紹|產品介紹|商品資料|產品資料|^(?:產品|商品|品項)$|(?:詢問|了解|查看)(?:一下)?(?:產品|商品|品項)(?=$|試喝|試飲|購買|合作)/.test(text))matches.push('product');
  if(matches.length)return Array.from(new Set(matches));
  if(/商品|龜鹿膏|龜鹿飲|鹿茸粉|二珍寶|四珍寶|茶包|龜鹿膠|丹參/.test(text))return ['product'];
  return [];
