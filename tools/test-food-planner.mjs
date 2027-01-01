@@ -188,3 +188,21 @@ test('clear removes hidden filters and filtering views without changing table la
  assert.ok(source.includes("$('clear').addEventListener('click',clearFilters)"));
  assert.ok(source.includes("empty.append(button('清除篩選',()=>{clearFilters();$('clear').focus({preventScroll:true});}))"));
 });
+
+// Enumerated statuses are single stored values, even when a label contains a slash.
+test('planner status selector keeps the actual stored status rather than duplicate pseudo-statuses',()=>{
+ const source=fs.readFileSync(new URL('../food-planner.html',import.meta.url),'utf8').split('<script>')[1].split('</script>')[0];
+ const tokenize=source.match(/const tokenize=v=>[^\n]+/)?.[0];
+ // tokenize declaration shares a line with keys; extract just the tokenizer.
+ const declarations=[tokenize,source.match(/const singleValueFilters=[^\n]+/)?.[0],source.match(/function filterValues\(filter,value\)\{[^\n]+\}/)?.[0]];
+ assert.ok(declarations.every(Boolean));
+ const values=new Function(declarations.join('\n')+';return filterValues;')();
+ assert.deepEqual(values('schedule','暫緩／封存'),['暫緩／封存']);
+ assert.deepEqual(values('schedule','已發布（已核實）'),['已發布（已核實）']);
+ assert.deepEqual(values('review','已審閱（僅企劃）'),['已審閱（僅企劃）']);
+ assert.deepEqual(values('schedule',''),[]);
+ assert.deepEqual(values('platform','Facebook、Instagram、Threads'),['Facebook','Instagram','Threads']);
+ assert.deepEqual(values('method','燉／煮'),['燉','煮']);
+ assert.ok(source.includes('records.flatMap(r=>filterValues(f,r[k]))'));
+ assert.ok(source.includes('!filterValues(f,r[k]).includes($(f).value)'));
+});
