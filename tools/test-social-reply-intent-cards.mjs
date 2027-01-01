@@ -265,3 +265,53 @@ test('natural after-sales and cancellation override trial and purchase shortcuts
   }
  }
 });
+
+
+test('website prefills, human handoff, explicit refusal and missing pickup are routed safely across five channels',async()=>{
+ const cases=[
+  ["我從仙加味官網進來，想詢問產品、試喝、購買或合作。","unknown",["product","purchase","trial","partner","unknown"]],
+  ["我看了常見問題，還有問題想詢問。","unknown",["unknown"]],
+  ["找客服","unknown",["unknown"]],
+  ["我想找真人客服，試喝","unknown",["unknown"]],
+  ["我想找真人客服，購買龜鹿膏","unknown",["unknown"]],
+  ["我要人工，試喝","unknown",["unknown"]],
+  ["想詢問購買方式、找客服","unknown",["unknown"]],
+  ["轉真人客服買龜鹿膏","unknown",["unknown"]],
+  ["聯絡客服詢問價格","unknown",["unknown"]],
+  ["請不要下單","unknown",["unknown"]],
+  ["先不要訂購","unknown",["unknown"]],
+  ["不用訂購","unknown",["unknown"]],
+  ["不想買龜鹿膏，想試喝","unknown",["unknown"]],
+  ["產品","product",["product","unknown"]],
+  ["產品介紹","product",["product","unknown"]],
+  ["我想詢問產品","product",["product","unknown"]],
+  ["試喝還沒領到","orderDelivery",["orderDelivery","unknown"]],
+  ["龜鹿飲還沒拿到","orderDelivery",["orderDelivery","unknown"]],
+  ["試喝沒取到","orderDelivery",["orderDelivery","unknown"]],
+  ["試喝還沒收到","orderDelivery",["orderDelivery","unknown"]],
+  ["取消試喝","refund",["refund","unknown"]],
+  ["找真人客服，試喝後胸痛","health",["health","unknown"]],
+  ["試喝後發霉要找客服","refund",["refund","unknown"]],
+  ["購買龜鹿膏","purchase",["purchase","unknown"]],
+  ["申請試喝","trial",["trial","unknown"]],
+  ["我想詢問產品的價格","purchase",["purchase","unknown"]],
+  ["商品和價格","purchase",["purchase","unknown"]],
+  ["商家合作","partner",["partner","unknown"]],
+  ["可以試喝嗎","trial",["trial","unknown"]],
+  ["試喝及運費","unknown",["orderDelivery","trial","unknown"]],
+  ["我想詢問龜鹿膏價格與購買方式，孕婦能吃嗎","health",["health","unknown"]]
+ ];
+ for(const channel of ['facebookComment','facebookDirect','instagramComment','instagramDirect','threadsReply']){
+  const {fields,buttons,writes}=setup(channel);
+  for(const [query,id,visible] of cases){
+   const context=channel+' '+query;
+   fields['reply-keyword'].value=query;fields['reply-keyword'].fire('input');
+   assert.equal(fields['reply-intent'].value,id,context);
+   assert.deepEqual(buttons.filter(b=>!b.hidden).map(b=>b.dataset.replyIntent),visible,context);
+   assert.deepEqual(buttons.filter(b=>b.aria['aria-pressed']==='true').map(b=>b.dataset.replyIntent),[id],context);
+   assert.equal(fields['reply-copy'].disabled,['health','refund','unknown'].includes(id),context);
+   if(['health','refund','unknown'].includes(id)){await fields['reply-copy'].fire('click');assert.equal(writes.length,0,context);}
+   if(id==='orderDelivery')assert.doesNotMatch(fields['reply-draft'].textContent,/申請試喝|訂購與試喝/,context);
+  }
+ }
+});
