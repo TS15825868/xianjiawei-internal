@@ -206,3 +206,15 @@ test('planner status selector keeps the actual stored status rather than duplica
  assert.ok(source.includes('records.flatMap(r=>filterValues(f,r[k]))'));
  assert.ok(source.includes('!filterValues(f,r[k]).includes($(f).value)'));
 });
+
+// Brand-dominant light surfaces and consistent card action anchors.
+test('planner keeps equal-row card actions aligned without shrinking controls',()=>{
+ const html=fs.readFileSync(new URL('../food-planner.html',import.meta.url),'utf8');
+ const css=html.split('<style>')[1].split('</style>')[0];
+ assert.ok(css.includes('--cream:#f7f4ed'));
+ assert.ok(css.includes('--muted:#54667a;--soft:#e8edf2'));
+ assert.ok(css.includes('.card{display:flex;flex-direction:column;'));
+ assert.ok(css.includes('.card .actions{margin-top:auto;padding-top:8px}'));
+ assert.ok(css.includes('min-height:48px'));
+ assert.ok(css.includes('button.primary{background:var(--navy);color:white;'));
+});
