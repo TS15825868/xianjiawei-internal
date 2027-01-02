@@ -387,9 +387,65 @@ async function loadAll(){
   }
 }
 
+// Scope focus management to the core create/edit/view/schedule dialogs.
+let coreDialog=null;
+function activateCoreModal(root,opener){
+  const card=$('.xjw-modal-card',root),title=card?.querySelector('h2'),shell=$('.publish-shell');
+  if(!card||!title)return;
+  if(coreDialog)releaseCoreDialog(false);
+  const dialog={card,title,opener:opener||document.activeElement,shell,wasInert:!!shell?.inert};
+  coreDialog=dialog;
+  title.id='publishingDialogTitle';
+  title.tabIndex=-1;
+  card.setAttribute('role','dialog');
+  card.setAttribute('aria-modal','true');
+  card.setAttribute('aria-labelledby',title.id);
+  // Focus the title without opening the mobile software keyboard.
+  title.focus({preventScroll:true});
+  if(shell)shell.inert=true;
+  // Optional review/package tools also use modalRoot. If another tool replaces
+  // this card asynchronously, do not leave the underlying page inert forever.
+  if(typeof MutationObserver==='function'){
+    dialog.observer=new MutationObserver(()=>{
+      if(coreDialog===dialog&&!card.isConnected)releaseCoreDialog(!root.querySelector('.xjw-modal-card'));
+    });
+    dialog.observer.observe(root,{childList:true,subtree:true});
+  }
+}
+function releaseCoreDialog(restoreFocus){
+  const dialog=coreDialog;
+  coreDialog=null;
+  if(!dialog)return;
+  dialog.observer?.disconnect();
+  if(dialog.shell)dialog.shell.inert=dialog.wasInert;
+  if(restoreFocus){
+    const restore=dialog.opener?.isConnected&&!dialog.opener.matches(':disabled')?dialog.opener:$('#searchInput');
+    restore?.focus({preventScroll:true});
+  }
+}
+function handleCoreModalKeys(event){
+  const dialog=coreDialog;
+  if(!dialog?.card.isConnected)return;
+  if(event.key==='Escape'){
+    event.preventDefault();
+    closeModal();
+    return;
+  }
+  if(event.key!=='Tab')return;
+  const controls=$$('a[href],button,input,select,textarea,video[controls],[tabindex]',dialog.card).filter(el=>
+    el.tabIndex>=0&&!el.matches(':disabled')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+  const active=document.activeElement,first=controls[0],last=controls.at(-1);
+  if(!controls.length){
+    event.preventDefault();dialog.title.focus({preventScroll:true});return;
+  }
+  if(!controls.includes(active)||(event.shiftKey?active===first:active===last)){
+    event.preventDefault();(event.shiftKey?last:first).focus();
+  }
+}
 function closeModal(){
   const root=$('#modalRoot');
   if(root)root.innerHTML='';
+  releaseCoreDialog(true);
 }
 
 const IMAGE_UPLOAD_SOFT_LIMIT=680*1024;
@@ -611,7 +667,7 @@ async function openExistingPostForm(id,button){
       throw Error('未取得完整貼文版本，未開啟編輯。請重新載入後再試。');
     if(latest.partial_public_receipt_hold||latest.published_at||['published','archived','manual_required','scheduled'].includes(latest.status))
       throw Error('已排程、發布、封存或人工接手的貼文不可編輯。');
-    openPostForm(latest);
+    openPostForm(latest,button);
   }catch(error){
     toast(error.message||String(error),true);
   }finally{
@@ -619,7 +675,7 @@ async function openExistingPostForm(id,button){
   }
 }
 
-function openPostForm(post=null){
+function openPostForm(post=null,opener){
   if(state.maintenanceReadonly){toast('系統整理期間為唯讀模式；新增與修改暫時鎖定。',true);return;}
   const edit=!!post;
   // Threads requires a separately verified Metricool route; never add
@@ -644,6 +700,7 @@ function openPostForm(post=null){
     <div class="xjw-modal-footer"><button type="button" class="btn" data-close-modal>取消</button><button class="btn primary" data-submit-post>${edit?'儲存並退回草稿':'儲存草稿'}</button></div>
   </form></div>`;
 
+  activateCoreModal(root,opener);
   const form=$('#postForm');
   const carousel=edit?installCarouselEditor(form,post):null;
 const fileInput=form?.querySelector('[name="image_file"]');
@@ -740,6 +797,7 @@ async function openPostView(post,button){
       ${p.status==='manual_required'?`<div class="xjw-warning">部分平台尚未取得可採信的發布回執。請開啟「人工發布查核資料」，到官方平台逐一確認；結果不明時不得重發，也不得直接把整篇貼文補登成已發布。</div>`:''}
       <div class="xjw-modal-footer"><button class="btn" data-close-modal>關閉</button></div>
     </div></div>`;
+    activateCoreModal(root,button);
   }catch(error){
     toast(error.message||String(error),true);
   }finally{
@@ -747,7 +805,7 @@ async function openPostView(post,button){
   }
 }
 
-function openSchedule(post){
+function openSchedule(post,opener){
   if(state.maintenanceReadonly){toast('系統整理期間為唯讀模式；排程暫時鎖定。',true);return;}
   const suggested=post.scheduled_at||post.proposed_scheduled_at||nextSlot();
   const root=$('#modalRoot');
@@ -761,6 +819,7 @@ function openSchedule(post){
     <div class="xjw-modal-footer"><button type="button" class="btn" data-close-modal>取消</button><button class="btn primary" data-save-schedule>儲存排程</button></div>
   </form></div>`;
 
+  activateCoreModal(root,opener);
   const input=$('#scheduleAt');
   $$('[data-schedule-preset]').forEach(b=>b.addEventListener('click',()=>{
     input.value=localInput(nextSlot(b.dataset.schedulePreset));
@@ -836,6 +895,7 @@ async function loadMe(){
 }
 
 function bind(){
+  document.addEventListener('keydown',handleCoreModalKeys);
   document.addEventListener('click',e=>{
     const close=e.target.closest('[data-close-modal]');
     if(close){closeModal();return;}
@@ -846,7 +906,7 @@ function bind(){
     const all=e.target.closest('[data-load-all]');
     if(all){loadAll();return;}
     const add=e.target.closest('[data-add-post]');
-    if(add){openPostForm();return;}
+    if(add){openPostForm(null,add);return;}
     const missing=e.target.closest('[data-filter-missing-media]');
     if(missing){
       if(!state.listLoaded)return;
@@ -881,7 +941,7 @@ function bind(){
     if(schedule){
       if(schedule.disabled||schedule.dataset.contentAuditDisabled)return;
       const post=state.items.find(p=>p.id===schedule.dataset.postSchedule);
-      if(post)openSchedule(post);
+      if(post)openSchedule(post,schedule);
       return;
     }
     const publish=e.target.closest('[data-post-publish-now]');
