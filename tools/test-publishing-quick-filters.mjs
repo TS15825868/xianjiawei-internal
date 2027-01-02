@@ -129,3 +129,75 @@ test('every content-audit action is disabled directly in new card markup, while 
   for(const button of buttons.filter(x=>/data-post-edit=|data-post-view=|data-post-status="draft"/.test(x)))assert.doesNotMatch(button,/\bdisabled\b/);
  }
 });
+
+test('core publishing dialogs have a name, contain keyboard focus and restore the opener without network writes',()=>{
+  const doc={activeElement:null,readyState:'loading',querySelectorAll:()=>[],addEventListener(){}};
+  function el({disabled=false,hidden=false,tabIndex=0}={}){
+    return {isConnected:true,tabIndex,attrs:{},setAttribute(k,v){this.attrs[k]=v;},
+      matches(s){return s===':disabled'&&disabled;},getClientRects(){return hidden?[]:[{}];},
+      focus(opts){doc.activeElement=this;this.lastFocusOpts=opts;}};
+  }
+  const title=el(),first=el(),disabled=el({disabled:true}),hidden=el({hidden:true}),last=el(),opener=el(),search=el(),shell={inert:false};
+  const card=el();card.querySelector=s=>s==='h2'?title:null;
+  card.querySelectorAll=()=>[title,first,disabled,hidden,last];
+  const root={innerHTML:'synthetic dialog',querySelector:s=>s==='.xjw-modal-card'?card:null};
+  doc.querySelector=s=>({'#modalRoot':root,'.publish-shell':shell,'#searchInput':search}[s]||null);
+  const observers=[];
+  class Observer{constructor(fn){this.fn=fn;observers.push(this);}observe(){}disconnect(){this.disconnected=true;}}
+  const context=vm.createContext({document:doc,window:{},getComputedStyle:()=>({visibility:'visible'}),MutationObserver:Observer});
+  vm.runInContext(source+'\n;globalThis.t={activateCoreModal,handleCoreModalKeys,closeModal};',context);
+  const {activateCoreModal,handleCoreModalKeys,closeModal}=context.t;
+  function key(key,shiftKey=false){const event={key,shiftKey,prevented:false,preventDefault(){this.prevented=true;}};handleCoreModalKeys(event);return event.prevented;}
+  doc.activeElement=opener;
+  activateCoreModal(root,opener);
+  assert.deepEqual(card.attrs,{role:'dialog','aria-modal':'true','aria-labelledby':'publishingDialogTitle'});
+  assert.equal(title.id,'publishingDialogTitle');
+  assert.equal(title.tabIndex,-1);
+  assert.equal(doc.activeElement,title);
+  assert.equal(title.lastFocusOpts.preventScroll,true,'no mobile keyboard activation at open');
+  assert.equal(shell.inert,true,'background actions are not available while dialog is open');
+  assert.equal(key('Tab'),true);assert.equal(doc.activeElement,first);
+  assert.equal(key('Tab',true),true);assert.equal(doc.activeElement,last,'reverse Tab wraps, ignoring hidden/disabled controls');
+  assert.equal(key('Tab'),true);assert.equal(doc.activeElement,first);
+  assert.equal(key('Tab'),false,'ordinary movement within dialog is native');
+  doc.activeElement=opener;assert.equal(key('Tab',true),true);assert.equal(doc.activeElement,last,'lost focus returns to dialog');
+  assert.equal(key('Escape'),true);
+  assert.equal(root.innerHTML,'');assert.equal(shell.inert,false);
+  assert.equal(doc.activeElement,opener);assert.equal(opener.lastFocusOpts.preventScroll,true);
+  assert.equal(key('Escape'),false,'outside dialog Escape is untouched');
+
+  root.innerHTML='synthetic next dialog';
+  activateCoreModal(root,opener);opener.isConnected=false;closeModal();
+  assert.equal(doc.activeElement,search,'fallback is a stable, useful visible control when list rerenders');
+  assert.equal(shell.inert,false);
+  // A read-only dialog may have only one actionable button; both directions must stay there.
+  card.querySelectorAll=()=>[title,last];activateCoreModal(root,opener);
+  assert.equal(key('Tab'),true);assert.equal(doc.activeElement,last);
+  assert.equal(key('Tab'),true);assert.equal(doc.activeElement,last);
+  assert.equal(key('Tab',true),true);assert.equal(doc.activeElement,last);
+  closeModal();
+  assert.equal(shell.inert,false);
+  // No focusables is also safe: focus its title rather than the page below.
+  card.querySelectorAll=()=>[title,disabled,hidden];activateCoreModal(root,opener);
+  assert.equal(key('Tab'),true);assert.equal(doc.activeElement,title);closeModal();
+  assert.equal(shell.inert,false);
+  // Another existing tool may replace this dialog asynchronously without
+  // calling our close function. Its own modal must not leave the page locked.
+  activateCoreModal(root,opener);const obs=observers.at(-1);
+  card.isConnected=false;obs.fn();
+  assert.equal(shell.inert,false);assert.equal(obs.disconnected,true);
+  assert.equal(key('Escape'),false,'does not close an optional tool’s modal');
+});
+
+test('all four existing core publishing entry actions supply dialog focus and keep their guards',()=>{
+  assert.match(source,/if\(add\)\{openPostForm\(null,add\)/);
+  assert.match(source,/openPostForm\(latest,button\)/);
+  assert.match(source,/function openPostForm\(post=null,opener\)[\s\S]*?activateCoreModal\(root,opener\)/);
+  assert.match(source,/async function openPostView\(post,button\)[\s\S]*?activateCoreModal\(root,button\)/);
+  assert.match(source,/function openSchedule\(post,opener\)[\s\S]*?activateCoreModal\(root,opener\)/);
+  assert.match(source,/if\(post\)openSchedule\(post,schedule\)/);
+  assert.match(source,/document.addEventListener\('keydown',handleCoreModalKeys\)/);
+  assert.match(source,/if\(schedule.disabled\|\|schedule.dataset.contentAuditDisabled\)return/);
+  assert.match(html,/\.xjw-modal-card :is\(button,a,input,select,textarea,h2\):focus-visible/);
+  assert.match(html,/publishing-app-v2\.js\?v=20270102-dialog-focus-v1/);
+});
