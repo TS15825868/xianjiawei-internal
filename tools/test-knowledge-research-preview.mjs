@@ -105,5 +105,54 @@ test('research preview restores the current filter and query rather than creatin
  assert.match(src,/openTopics\(priorFilter,priorQuery\)/);
  assert.match(src,/search\.value=String\(initialQuery\|\|''\)/);
  const publishing=fs.readFileSync(new URL('../publishing.html',import.meta.url),'utf8');
- assert.match(publishing,/publishing-content-guidance-v20260814\.js\?v=20270102-topic-filter-v11/);
+ assert.match(publishing,/publishing-content-guidance-v20260814\.js\?v=20270103-topic-alias-v12/);
+});
+
+test('display only groups the verified chrysanthemum naming duplicate and keeps raw topic records',()=>{
+ const original=JSON.stringify(bank.topics);
+ const groups=g.topicDisplayGroups(bank.topics);
+ assert.equal(groups.length,bank.topics.length-1);
+ const group=groups.find(row=>row.topic.id==='hanfang-knowledge-001');
+ assert.equal(group.aliases.length,1);
+ assert.equal(group.aliases[0].id,'hanfang-knowledge-049');
+ assert.equal(groups.some(row=>row.topic.id==='hanfang-knowledge-049'),false);
+ assert.equal(groups.filter(row=>row.aliases.length).length,1);
+ // These nearby subjects still have different editorial questions and must remain distinct.
+ for(const id of ['002','003','008','013','015','025','027','030','031','047','048']){
+   assert.ok(groups.some(row=>row.topic.id==='hanfang-knowledge-'+id),id);
+ }
+ assert.equal(bank.topics.find(t=>t.id==='hanfang-knowledge-049').requiresSourceVerification,true);
+ assert.equal(JSON.stringify(bank.topics),original,'display grouping must not change source records');
+ assert.equal(g.topicTiming(group.topic).kind,'knowledge');
+ assert.equal(group.topic.seedToReview,false);
+ assert.match(g.researchPreviewMarkup(group.topic),/未核准、未配正式圖片、未排程/);
+});
+test('canonical and original alias IDs and exact title remain searchable without duplicate cards',()=>{
+ const groups=g.topicDisplayGroups(bank.topics);
+ const search=(kind,query)=>groups.filter(row=>g.topicMatchesFilter(g.topicTiming(row.topic).kind,g.topicDisplaySearchText(row),kind,query));
+ for(const query of ['hanfang-knowledge-049','不同菊花商品名稱怎麼看？','hanfang-knowledge-001','菊花常見商品名稱與品種如何區分？']){
+  const results=search('knowledge',query);
+  assert.equal(results.length,1,query);
+  assert.equal(results[0].topic.id,'hanfang-knowledge-001');
+ }
+ assert.equal(search('now','hanfang-knowledge-049').length,0);
+ const chrysanthemum=search('knowledge','菊花');
+ assert.ok(chrysanthemum.some(row=>row.topic.id==='hanfang-knowledge-002'),'distinct quality/cooking topic remains');
+ assert.equal(chrysanthemum.filter(row=>row.aliases.length).length,1);
+ assert.match(src,/topicDisplayGroups\(sortedTopics\(\)\)/);
+ assert.match(src,/topicDisplaySearchText\(\{topic,aliases\}\)/);
+ assert.match(src,/applyTopic\(ordered\[Number\(n\.dataset\.topicIndex\)\]\.topic\)/);
+});
+test('a changed intent, independent work, or absent/ambiguous canonical record is never hidden',()=>{
+ const t=bank.topics.find(x=>x.id==='hanfang-knowledge-001'),a=bank.topics.find(x=>x.id==='hanfang-knowledge-049');
+ for(const changed of [{...a,title:'菊花乾燥保存方式'},{...a,copy:'新研究'},{...a,imageUrl:'https://example.test/new.png'},
+   {...a,researchBrief:{...t.researchBrief}},{...a,requiresTaiwanRegulatoryReview:true},{...a,newReviewMetadata:'retain'},{...a,seedToReview:true}]){
+  const groups=g.topicDisplayGroups([t,changed]);
+  assert.equal(groups.length,2);
+  assert.equal(groups.find(group=>group.topic===changed).aliases.length,0);
+ }
+ assert.equal(g.topicDisplayGroups([{...t,researchBrief:null},a]).length,2);
+ assert.equal(g.topicDisplayGroups([{...t,title:'新題'},a]).length,2);
+ assert.equal(g.topicDisplayGroups([a]).length,1);
+ assert.equal(g.topicDisplayGroups([t,t,a]).length,3);
 });
