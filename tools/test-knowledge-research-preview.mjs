@@ -77,3 +77,33 @@ test('practical food guidance covers the entire knowledge pool without making it
  assert.ok(bank.topics.find(t=>t.id==='hanfang-knowledge-029').researchBrief);
  for(const t of bank.topics)assert.equal(t.seedToReview,false);
 });
+
+test('topic picker starts with every category for native pointer or keyboard click',()=>{
+ const rows=[['now','紅棗日常'],['weather','紅棗天氣'],['knowledge','紅棗文化'],['knowledge','銀耳文化']];
+ for(const filter of [undefined,'all',{type:'click',detail:1},{type:'click',detail:0}]){
+  assert.equal(rows.filter(([kind,text])=>g.topicMatchesFilter(kind,text,filter,'')).length,4);
+ }
+ assert.match(src,/button\.addEventListener\('click',\(\)=>openTopics\(\)\)/);
+});
+test('topic category and search intersect, and excluded buttons are actually hidden despite button CSS',()=>{
+ const rows=[['now','紅棗日常'],['weather','紅棗天氣'],['knowledge','紅棗文化'],['knowledge','銀耳文化']];
+ const select=(kind,query)=>rows.filter(([k,t])=>g.topicMatchesFilter(k,t,kind,query)).map(([,title])=>title);
+ assert.deepEqual(select('knowledge',''),['紅棗文化','銀耳文化']);
+ assert.deepEqual(select('knowledge','紅棗'),['紅棗文化']);
+ assert.deepEqual(select('weather','紅棗'),['紅棗天氣']);
+ assert.deepEqual(select('knowledge','不存在'),[]);
+ assert.deepEqual(select('all','紅棗'),['紅棗日常','紅棗天氣','紅棗文化']);
+ assert.equal(g.topicMatchesFilter('knowledge','Ingredient ABC','knowledge','  abc  '),true);
+ assert.match(src,/button\.hidden=!topicMatchesFilter\(button\.dataset\.topicKind,button\.dataset\.topicSearchText,activeKind,q\)/);
+ assert.match(src,/button\.style\.display=button\.hidden\?'none':''/);
+ assert.match(src,/search\.addEventListener\('input',applyFilters\)/);
+ assert.match(src,/data-topic-filter===activeKind|button\.dataset\.topicFilter===activeKind/);
+});
+test('research preview restores the current filter and query rather than creating a post',()=>{
+ assert.match(src,/const priorFilter=root\.querySelector\('\[data-topic-filter\]\[aria-pressed="true"\]'\)\?\.dataset\.topicFilter/);
+ assert.match(src,/const priorQuery=root\.querySelector\('\[data-topic-search\]'\)\?\.value/);
+ assert.match(src,/openTopics\(priorFilter,priorQuery\)/);
+ assert.match(src,/search\.value=String\(initialQuery\|\|''\)/);
+ const publishing=fs.readFileSync(new URL('../publishing.html',import.meta.url),'utf8');
+ assert.match(publishing,/publishing-content-guidance-v20260814\.js\?v=20270102-topic-filter-v11/);
+});
