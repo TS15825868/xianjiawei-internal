@@ -12,12 +12,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify live fallback rejects traffic while disabled
+      - name: Verify live fallback rejects unverified GET and all POST traffic
         shell: bash
         run: |
           set -euo pipefail
           url='https://xianjiawei-social-receipt-fallback.tung314069.workers.dev/'
-          code=$(curl --silent --show-error --max-time 20 -o /tmp/xjw-fallback.json -w '%{http_code}' "$url")
-          test "$code" = '503' || { echo "Unexpected fallback status: $code"; exit 1; }
-          node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('/tmp/xjw-fallback.json','utf8'));if(d.accepted!==false||d.code!=='disabled'||d.sent!==false)process.exit(1)"
-          echo 'Live fallback safely disabled; no messages sent.'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          get_code=$(curl --silent --show-error --max-time 20 -o "$tmp/get.json" -w '%{http_code}' "$url")
+          post_code=$(curl --silent --show-error --max-time 20 -o "$tmp/post.json" -w '%{http_code}' -H 'Content-Type: application/json' --data '{}' "$url")
+          node - "$get_code" "$post_code" "$tmp" <<'NODE'
+          const fs = require('fs');
+          const [getStatus,postStatus,dir] = process.argv.slice(2);
+          const read = name => JSON.parse(fs.readFileSync(dir+'/'+name+'.json','utf8'));
+          const denied = d => d.accepted === false && d.sent === false;
+          const get = read('get'), post = read('post');
+          // Disabled mode: 503/disabled. GET-only mode: unverified GET is 400/invalid_event.
+          if (!denied(get) || !((getStatus==='503' && get.code==='disabled') ||
+                               (getStatus==='400' && get.code==='invalid_event'))) process.exit(1);
+          // Empty synthetic POST must always be refused without receipt or reply.
+          if (!denied(post) || postStatus!=='503' || post.code!=='disabled') process.exit(1);
+          NODE
+          echo 'Live fallback rejects unverified GET and synthetic POST; no messages sent.'
